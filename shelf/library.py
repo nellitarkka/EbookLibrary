@@ -130,4 +130,5 @@ def export_user_data(conn, user_id: int) -> dict:
         "groups": q("SELECT * FROM library.group_member WHERE user_id = %s"),
         "loans": q("SELECT * FROM library.loan WHERE %s IN (lender_id, borrower_id)"),
         "recommendations": q("SELECT * FROM reco.recommendation WHERE user_id = %s"),
+        "bookcases": q("SELECT * FROM library.bookcase WHERE user_id = %s ORDER BY position"),
     }

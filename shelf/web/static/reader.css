@@ -332,3 +332,7 @@ a.chip:hover { border-color: var(--accent); }
   .bookcase { padding: 18px 14px 0; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+.welcome-note { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; background: var(--card);
+                border: 1px solid var(--line); border-radius: var(--radius); padding: .8rem 1.1rem; margin-bottom: 1.2rem; }
+.welcome-note span { display: flex; gap: .5rem; }

@@ -1,62 +1,53 @@
 {% extends "reader/base.html" %}
 {% import "reader/_m.html" as m %}
 {% block title %}My Shelf{% endblock %}
+{% block head %}{% if studio %}<link rel="stylesheet" href="/static/studio.css?v={{ asset_v }}">{% endif %}{% endblock %}
 {% block content %}
 <section class="page-head">
   <div>
     <h1>My Shelf</h1>
     <p class="lead">{% if counts.all %}{{ counts.all }} book{{ 's' if counts.all != 1 }} · {{ counts.read }} read · {{ counts.reading }} reading now{% else %}Your personal library starts here.{% endif %}</p>
   </div>
-  {% if books %}
   <div class="view-toggle" role="group" aria-label="View">
-    <a href="?tab={{ tab }}&view=spines" class="{{ 'on' if view == 'spines' }}">Shelf</a>
-    <a href="?tab={{ tab }}&view=covers" class="{{ 'on' if view == 'covers' }}">Covers</a>
+    <a href="/" class="{{ 'on' if view == 'case' }}">Bookcase</a>
+    <a href="/?view=covers" class="{{ 'on' if view == 'covers' }}">All books</a>
   </div>
-  {% endif %}
 </section>
 
-{% if counts.all %}
+{% if studio %}
+<div class="case-bar">
+  <nav class="case-tabs" aria-label="Your bookcases">
+    {% for c in studio.cases %}<a href="/?case={{ c.id }}" data-case="{{ c.id }}" class="{{ 'on' if c.id == studio.case.id }}">{{ c.name }}</a>{% endfor %}
+  </nav>
+  <span class="spacer"></span>
+  <button class="btn btn-primary btn-edit" type="button" data-studio-edit>✎ Customise</button>
+</div>
+
+{% if not counts.all %}
+<div class="welcome-note">
+  <strong>Fill your shelf.</strong> Upload ebooks or rate books you’ve read, and they appear here. Click <em>Customise</em> to change the wood, add decorations and arrange everything your way.
+  <span><button class="btn btn-ghost btn-sm" type="button" data-open-upload>Upload ebooks</button> <a class="btn btn-ghost btn-sm" href="/for-you">Rate books</a></span>
+</div>
+{% endif %}
+
+<div id="studio" class="studio"></div>
+<script type="application/json" id="studio-data">{{ studio|tojson }}</script>
+{{ m.row(starters, 'Popular to start with', '/discover') }}
+
+{% else %}
 <nav class="tabs" aria-label="Filter shelf">
   {% for key, label in [('all', 'All'), ('reading', 'Reading'), ('want_to_read', 'Want to read'), ('read', 'Read'), ('ebooks', 'My ebooks')] %}
-  <a href="?tab={{ key }}&view={{ view }}" class="{{ 'on' if tab == key }}">{{ label }} <span>{{ counts[key] }}</span></a>
+  <a href="?view=covers&tab={{ key }}" class="{{ 'on' if tab == key }}">{{ label }} <span>{{ counts[key] }}</span></a>
   {% endfor %}
 </nav>
-{% endif %}
-
-{% if books and view == 'spines' %}
-<div class="bookcase">
-  {% for b in books %}
-  <div class="slot">
-    <a class="spine{% if b.status == 'reading' %} is-reading{% endif %}" href="/book/{{ b.work_id }}" style="{{ spine_style(b) }}" aria-label="{{ b.title }}{% if b.authors %} by {{ b.authors }}{% endif %}">
-      <span class="spine-title">{{ b.title }}</span>
-      {% if b.authors %}<span class="spine-author">{{ b.authors.split(',')[0].split(' ')[-1] }}</span>{% endif %}
-      <span class="spine-pop" aria-hidden="true">
-        {{ m.cover(b, 'sm', link=False) }}
-        <span class="pop-title">{{ b.title }}</span>
-        {% if b.rating %}<span class="pop-stars">{{ '★' * b.rating }}</span>{% elif b.status %}<span class="pop-status">{{ m.status_label(b.status) }}</span>{% endif %}
-      </span>
-    </a>
-  </div>
-  {% endfor %}
-</div>
-{% elif books %}
-<div class="grid">
-  {% for b in books %}{{ m.card(b, quick=False) }}{% endfor %}
-</div>
-{% elif counts.all %}
-<div class="empty"><p>Nothing here yet.</p><a class="btn btn-ghost" href="/">Show all books</a></div>
+{% if books %}
+<div class="grid">{% for b in books %}{{ m.card(b, quick=False) }}{% endfor %}</div>
 {% else %}
-<section class="welcome">
-  <div class="welcome-shelf" aria-hidden="true">
-    {% for c in ['#7b2d26','#33658a','#3e5641','#9c6644','#5b3758','#264653','#8a5a44','#355070'] %}<span style="--c:{{ c }};--h:{{ [150,180,165,195,158,186,172,160][loop.index0] }}px"></span>{% endfor %}
-  </div>
-  <h2>Fill your shelf</h2>
-  <p>Upload your ebooks, or add books you have read or want to read. Every book you rate makes your recommendations better.</p>
-  <div class="welcome-actions">
-    <button class="btn btn-primary" type="button" data-open-upload>Upload ebooks</button>
-    <a class="btn btn-ghost" href="/for-you">Rate books you’ve read</a>
-  </div>
-</section>
-{{ m.row(starters, 'Popular to start with', '/discover') }}
+<div class="empty"><p>Nothing here yet.</p><a class="btn btn-ghost" href="/discover">Find books</a></div>
+{% endif %}
 {% endif %}
 {% endblock %}
+{% block scripts %}{% if studio %}
+<script src="/static/decor.js?v={{ asset_v }}" defer></script>
+<script src="/static/studio.js?v={{ asset_v }}" defer></script>
+{% endif %}{% endblock %}

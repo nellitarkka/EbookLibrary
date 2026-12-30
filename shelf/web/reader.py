@@ -20,6 +20,7 @@ from .. import config, library
 from ..ingest.ebook import UnsupportedFile
 from ..reco import cards, documents, recommend
 from ..reco.embed import embed_stale, get_embedder
+from . import bookcase as bc
 
 router = APIRouter()
 OWNER_HANDLE = os.environ.get("SHELF_OWNER_HANDLE", "reader")
@@ -56,6 +57,13 @@ def spine_style(b: dict) -> str:
     img = cover_srcs(b)
     bg = f"url('{img[0]}')" if img else "none"
     return f"--h:{h}px;--w:{w}px;--c:{color};--img:{bg}"
+
+
+def book_json(b: dict) -> dict:
+    """What the bookcase renderer needs about one book."""
+    return {"t": b["title"], "a": (b["authors"] or "").split(",")[0], "p": b["num_pages"], "src": cover_srcs(b),
+            "fc": fallback_color(b["work_id"]), "st": b["status"], "r": b["rating"],
+            "yr": b["year"], "ar": float(b["avg_rating"]) if b["avg_rating"] else None}
 
 
 def fallback_color(work_id: int) -> str:
@@ -166,10 +174,25 @@ def theme_tags(conn, n: int = 18) -> list[str]:
 
 
 # ------------------------------------------------------------------ pages
+# Request bodies live at module level: with `from __future__ import annotations` FastAPI cannot
+# resolve a model defined inside register() and would treat it as a query parameter.
+class Entry(BaseModel):
+    work_id: int
+    status: str | None = None          # want_to_read | reading | read | none (remove)
+    rating: int | None = None          # 1..5, 0 clears
+    finished_on: date | None = None
+
+
+class CaseIn(BaseModel):
+    name: str | None = None
+    layout: dict | None = None
+    copy_from: int | None = None
+
+
 def register(app, get_conn, templates):
     """Attach the reader routes; uses the console's DB dependency and templates."""
     static = Path(__file__).parent / "static"
-    asset_v = hashlib.md5(b"".join((static / f).read_bytes() for f in ("reader.css", "reader.js"))).hexdigest()[:10]
+    asset_v = hashlib.md5(b"".join((static / f).read_bytes() for f in ("reader.css", "reader.js", "studio.css", "studio.js", "decor.js"))).hexdigest()[:10]
     templates.env.globals.update(cover_srcs=cover_srcs, spine_style=spine_style, asset_v=asset_v,
                                  fallback_color=fallback_color, tojson=json.dumps, today=date.today)
     C = Depends(get_conn)
@@ -179,12 +202,52 @@ def register(app, get_conn, templates):
         return templates.TemplateResponse(request, name, dict(ctx, counts=shelf_counts(conn, uid)))
 
     @router.get("/", response_class=HTMLResponse)
-    def shelf(request: Request, tab: str = "all", view: str = "spines", conn=C):
+    def shelf(request: Request, tab: str = "all", view: str = "case", case: int | None = None,
+              edit: bool = False, conn=C):
         uid = owner_id(conn)
-        ids = shelf_ids(conn, uid, tab)
-        picks = [] if ids else books(conn, uid, popular_ids(conn, uid, 12))
-        return page(request, "reader/shelf.html", conn, uid, tab=tab, view=view,
-                    books=books(conn, uid, ids), starters=picks)
+        if view == "covers":                       # the filterable "All books" grid
+            ids = shelf_ids(conn, uid, tab)
+            return page(request, "reader/shelf.html", conn, uid, tab=tab, view=view,
+                        books=books(conn, uid, ids), starters=[])
+        cases = bc.ensure_cases(conn, uid)
+        current = next((c for c in cases if c["bookcase_id"] == case), cases[0])
+        lib = bc.library_ids(conn, uid)
+        lib_books = books(conn, uid, lib)
+        picks = [] if lib else books(conn, uid, popular_ids(conn, uid, 12))
+        studio = {
+            "case": {"id": current["bookcase_id"], "name": current["name"], "layout": bc.clean(current["layout"])},
+            "cases": [{"id": c["bookcase_id"], "name": c["name"]} for c in cases],
+            "books": {str(b["work_id"]): book_json(b) for b in lib_books},
+            "placed": {str(w): c["bookcase_id"] for c in cases for w in bc.book_ids(bc.clean(c["layout"]))},
+            "options": {"woods": bc.WOODS, "backs": bc.BACKS, "tops": bc.TOPS, "lights": bc.LIGHTS,
+                        "widths": bc.WIDTHS, "wallpapers": bc.WALLPAPERS, "floors": bc.FLOORS,
+                        "decor": bc.DECOR, "sizes": bc.SIZES},
+            "edit": edit,
+        }
+        return page(request, "reader/shelf.html", conn, uid, tab=tab, view="case", studio=studio,
+                    books=lib_books, starters=picks)
+
+    @router.post("/api/bookcases")
+    def api_case_create(c: CaseIn, conn=C):
+        uid = owner_id(conn)
+        return {"id": bc.create(conn, uid, c.name or "New bookcase", c.copy_from)}
+
+    @router.put("/api/bookcases/{case_id}")
+    def api_case_save(case_id: int, c: CaseIn, conn=C):
+        uid = owner_id(conn)
+        if not bc.save(conn, uid, case_id, layout=c.layout, name=c.name):
+            raise HTTPException(404, "Bookcase not found")
+        if c.layout is not None:   # everything the user has placed counts as handled
+            bc._mark_seen(conn, uid, bc.book_ids(bc.clean(c.layout)))
+            conn.commit()
+        return {"ok": True}
+
+    @router.delete("/api/bookcases/{case_id}")
+    def api_case_delete(case_id: int, conn=C):
+        uid = owner_id(conn)
+        if not bc.delete(conn, uid, case_id):
+            raise HTTPException(409, "You need to keep at least one bookcase")
+        return {"ok": True}
 
     @router.get("/discover", response_class=HTMLResponse)
     def discover(request: Request, q: str | None = None, tag: str | None = None, page_no: int = 1, conn=C):
@@ -243,12 +306,6 @@ def register(app, get_conn, templates):
                     copies=copies, nav="book")
 
     # -------------------------------------------------------------- api
-    class Entry(BaseModel):
-        work_id: int
-        status: str | None = None          # want_to_read | reading | read | none (remove)
-        rating: int | None = None          # 1..5, 0 clears
-        finished_on: date | None = None
-
     @router.post("/api/entry")
     def api_entry(e: Entry, conn=C):
         uid = owner_id(conn)
@@ -340,6 +397,9 @@ def jsonable(row: dict) -> dict:
 def save_entry(conn, uid: int, e) -> None:
     if e.status == "none":
         conn.execute("DELETE FROM library.reading_entry WHERE user_id=%s AND work_id=%s", (uid, e.work_id))
+        conn.execute("""DELETE FROM library.bookcase_seen WHERE user_id=%(u)s AND work_id=%(w)s AND NOT EXISTS (
+                            SELECT 1 FROM library.copy c JOIN catalog.edition e USING (edition_id)
+                            WHERE c.owner_id=%(u)s AND e.work_id=%(w)s)""", {"u": uid, "w": e.work_id})
         conn.commit()
         return
     status = e.status

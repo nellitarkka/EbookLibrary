@@ -40,6 +40,7 @@
     img.addEventListener("error", next);
     next();
   }
+  window.shelfLoadCover = loadCover;
   $$("img[data-srcs]").forEach(loadCover);
 
   // ---------------------------------------------------------------- reading status + rating

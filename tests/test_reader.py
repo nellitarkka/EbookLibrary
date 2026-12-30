@@ -66,3 +66,14 @@ def test_spine_size_follows_pages():
 def test_tag_aliases_are_canonical():
     # an alias must never point at another alias, or the same theme shows twice
     assert not set(recommend.TAG_ALIASES.values()) & (set(recommend.TAG_ALIASES) - set(recommend.TAG_ALIASES.values()))
+
+
+def test_json_endpoints_take_a_body():
+    """Request models must come from the JSON body, not the query string."""
+    from shelf.web.app import app
+
+    paths = app.openapi()["paths"]
+    for path, method in [("/api/entry", "post"), ("/api/bookcases", "post"), ("/api/bookcases/{case_id}", "put")]:
+        op = paths[path][method]
+        assert "requestBody" in op, path
+        assert not any(p["in"] == "query" for p in op.get("parameters", [])), path
