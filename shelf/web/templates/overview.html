@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Overview{% endblock %}
+{% block content %}
+<h1>Data overview</h1>
+<p class="lead">Data flows from external datasets through <b>staging</b> (typed copies of source files) into the
+canonical <b>catalog</b>. User data lives in <b>library</b>, and derived recommender data in <b>reco</b>.
+<b>meta</b> records where everything came from and how good it is.</p>
+
+<div class="grid">
+  <a class="panel stat" href="/datasets">
+    <div class="n">{{ stages.loaded }} <span class="muted small">/ {{ stages.registered + stages.downloaded + stages.loaded }}</span></div>
+    <div class="l">datasets loaded · {{ stages.downloaded }} downloaded, not loaded</div>
+  </a>
+  <a class="panel stat" href="/quality">
+    {% if quality %}
+      <div class="n">{{ quality.results|length - quality.failed }} <span class="muted small">/ {{ quality.results|length }}</span></div>
+      <div class="l">quality checks passing · last run {{ quality.at|when }}</div>
+    {% else %}
+      <div class="n">–</div><div class="l">no quality run yet</div>
+    {% endif %}
+  </a>
+  <a class="panel stat" href="/batches">
+    <div class="n">{{ batch_total|num }}</div>
+    <div class="l">load batches recorded (lineage)</div>
+  </a>
+  <a class="panel stat" href="/jobs">
+    <div class="n">{{ jobs|selectattr('status', 'equalto', 'queued')|map(attribute='n')|sum }}</div>
+    <div class="l">background jobs queued · {{ jobs|selectattr('status', 'equalto', 'failed')|map(attribute='n')|sum }} failed</div>
+  </a>
+</div>
+
+{% if drift %}
+<div class="note" style="margin-top:1rem">The dataset registry in the database differs from <code>shelf/datasets/catalog.py</code> for {{ drift }}
+dataset(s). <a href="/datasets">Review and sync</a>.</div>
+{% endif %}
+
+<h2>Rows per layer</h2>
+<div class="grid">
+{% for schema, tables in layers.items() %}
+  <div class="panel">
+    <b>{{ schema }}</b>
+    <table class="compact">
+    {% for t in tables %}
+      <tr><td class="mono">{{ t.table }}</td>
+          <td class="r">{% if t.estimate %}≈{% endif %}{{ t.rows|num }}</td></tr>
+    {% endfor %}
+    </table>
+  </div>
+{% endfor %}
+</div>
+
+<h2>Recent loads</h2>
+{% if batches %}
+<table>
+  <tr><th>batch</th><th>dataset</th><th>kind</th><th>status</th><th class="r">read</th><th class="r">loaded</th>
+      <th class="r">rejected</th><th>finished</th></tr>
+  {% for b in batches %}
+  <tr><td><a href="/batches/{{ b.batch_id }}">#{{ b.batch_id }}</a></td>
+      <td>{% if b.dataset_id %}<a href="/datasets/{{ b.dataset_id }}">{{ b.dataset_id }}</a>{% else %}<span class="muted">unregistered file</span>{% endif %}</td>
+      <td>{{ b.kind }}</td><td>{{ m.status(b.status) }}</td>
+      <td class="r">{{ b.rows_read|num }}</td><td class="r">{{ b.rows_loaded|num }}</td>
+      <td class="r">{% if b.rows_rejected %}<span class="chip warn">{{ b.rows_rejected|num }}</span>{% else %}0{% endif %}</td>
+      <td>{{ b.finished_at|when }}</td></tr>
+  {% endfor %}
+</table>
+{% else %}
+<p class="muted">Nothing loaded yet. Try <code>shelf load books FILE</code>.</p>
+{% endif %}
+{% endblock %}

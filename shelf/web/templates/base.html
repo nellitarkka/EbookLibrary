@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Shelf{% endblock %} · Shelf console</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">Shelf <span>data console</span></a>
+  <nav>
+    <span class="group">Data</span>
+    <a href="/datasets">Datasets</a>
+    <a href="/batches">Lineage</a>
+    <a href="/sources">Sources</a>
+    <span class="group">Catalogue</span>
+    <a href="/works">Works</a>
+    <a href="/conflicts">Conflicts</a>
+    <a href="/quality">Quality</a>
+    <a href="/jobs">Jobs</a>
+    <span class="group">Library</span>
+    <a href="/users">Users</a>
+  </nav>
+</header>
+<main>
+{% block content %}{% endblock %}
+</main>
+<footer>Local console without authentication. Library pages show personal data: keep it on 127.0.0.1.</footer>
+</body>
+</html>

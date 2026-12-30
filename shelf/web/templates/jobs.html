@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Jobs{% endblock %}
+{% block content %}
+<h1>Background jobs</h1>
+<p class="lead">Enrichment and embedding work queued by uploads and loads. Run them with <code>shelf worker</code>.</p>
+
+<p class="small">
+  <a href="/jobs" class="chip {% if not status %}info{% endif %}">all</a>
+  {% for s in ['queued', 'running', 'done', 'failed'] %}<a href="/jobs?status={{ s }}" class="chip {% if s == status %}info{% endif %}">{{ s }}</a> {% endfor %}
+</p>
+{% if summary %}
+<table class="compact" style="margin-bottom:1rem;max-width:480px">
+  <tr><th>kind</th><th>status</th><th class="r">jobs</th></tr>
+  {% for s in summary %}<tr><td class="mono">{{ s.kind }}</td><td>{{ m.status(s.status) }}</td><td class="r">{{ s.n|num }}</td></tr>{% endfor %}
+</table>
+{% endif %}
+<table>
+  <tr><th>job</th><th>kind</th><th>payload</th><th>status</th><th class="r">attempts</th><th>created</th><th>last error</th></tr>
+  {% for j in rows %}
+  <tr><td>#{{ j.job_id }}</td><td class="mono">{{ j.kind }}</td>
+      <td class="mono small">{% if j.payload.work_id %}<a href="/works/{{ j.payload.work_id }}">{{ j.payload|jsonval }}</a>{% else %}{{ j.payload|jsonval }}{% endif %}</td>
+      <td>{{ m.status(j.status) }}</td><td class="r">{{ j.attempts }}</td><td>{{ j.created_at|when }}</td>
+      <td class="small">{{ j.last_error or '' }}</td></tr>
+  {% else %}
+  <tr><td colspan="7" class="muted">No jobs.</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

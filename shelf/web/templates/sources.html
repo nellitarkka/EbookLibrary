@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Sources{% endblock %}
+{% block content %}
+<h1>Sources and trust</h1>
+<p class="lead">Every origin of data, its licence and usage terms, and its <b>trust rank</b>: when sources disagree
+about a field, the lowest rank wins. The counts show how much of the catalogue each source contributes.</p>
+<table>
+  <tr><th class="r">rank</th><th>source</th><th>licence</th><th>usage terms</th><th class="r">datasets</th>
+      <th class="r">batches</th><th class="r">assertions</th><th class="r">identifiers</th><th class="r">subjects</th></tr>
+  {% for s in rows %}
+  <tr><td class="r">{{ s.trust_rank }}</td>
+      <td><b>{{ s.name }}</b><div class="mono small muted">{{ s.source_id }}</div>
+          {% if s.homepage %}<a class="small" href="{{ s.homepage }}" rel="noreferrer">{{ s.homepage }}</a>{% endif %}</td>
+      <td>{{ s.license }}</td><td class="small">{{ s.usage_terms or '–' }}</td>
+      <td class="r">{{ s.datasets|num }}</td><td class="r">{{ s.batches|num }}</td>
+      <td class="r">{{ s.assertions|num }}</td><td class="r">{{ s.external_ids|num }}</td><td class="r">{{ s.subjects|num }}</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

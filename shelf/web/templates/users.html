@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Users{% endblock %}
+{% block content %}
+<h1>Library users</h1>
+<p class="lead">Personal data is kept to the <code>library</code> schema (plus stored recommendations), so one
+export or one delete covers everything about a person. The Goodreads benchmark users in staging are
+pseudonymous dataset records, not Shelf users.</p>
+<table>
+  <tr><th>handle</th><th>name</th><th class="r">copies</th><th class="r">reading entries</th><th class="r">groups</th>
+      <th class="r">active loans</th><th>joined</th><th></th></tr>
+  {% for u in rows %}
+  <tr><td><a href="/users/{{ u.handle }}">{{ u.handle }}</a></td><td>{{ u.display_name }}</td>
+      <td class="r">{{ u.copies }}</td><td class="r">{{ u.reading_entries }}</td><td class="r">{{ u.groups }}</td>
+      <td class="r">{{ u.active_loans }}</td><td>{{ u.created_at|when }}</td>
+      <td class="small"><a href="/users/{{ u.handle }}/export.json">GDPR export</a></td></tr>
+  {% else %}
+  <tr><td colspan="8" class="muted">No users yet. <code>shelf upload HANDLE FILE</code> creates one.</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

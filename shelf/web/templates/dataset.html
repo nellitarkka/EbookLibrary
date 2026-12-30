@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}{{ d.dataset_id }}{% endblock %}
+{% block content %}
+<p class="small"><a href="/datasets">← Datasets</a></p>
+<h1>{{ d.title }}</h1>
+<p class="lead">{{ d.role }}</p>
+
+<div class="pipeline" style="margin-bottom:1rem">
+  {{ m.status('registered') }} <span class="arrow">→</span>
+  {% if d.local.state == 'downloaded' %}{{ m.status('downloaded') }}{% elif d.local.state == 'partial' %}{{ m.status('partial') }}{% else %}<span class="chip">not downloaded</span>{% endif %}
+  <span class="arrow">→</span>
+  {% if d.stage == 'loaded' %}{{ m.status('loaded') }}{% else %}<span class="chip">not loaded</span>{% endif %}
+  {% if d.integrity %}<span class="arrow">·</span> {{ m.status(d.integrity) }}{% endif %}
+</div>
+
+<div class="grid">
+  <div class="panel">
+    <b>Registry entry</b>
+    <dl class="kv small" style="margin-top:.5rem">
+      <dt>id</dt><dd class="mono">{{ d.dataset_id }}</dd>
+      <dt>entity</dt><dd>{{ d.entity }}</dd>
+      <dt>format</dt><dd>{{ d.file_format }}</dd>
+      <dt>subset</dt><dd>{{ d.genre_subset or 'complete dataset' }}</dd>
+      <dt>records</dt><dd>≈ {{ d.approx_records|num }}</dd>
+      <dt>size</dt><dd>{{ d.approx_bytes|bytes }}</dd>
+      <dt>loader</dt><dd>{% if d.loader %}<code>shelf load {{ d.loader }}</code>{% else %}not loadable yet{% endif %}</dd>
+      <dt>url</dt><dd class="mono" style="word-break:break-all">{{ d.url }}</dd>
+    </dl>
+    {% if d.drift %}<div class="note small" style="margin-top:.6rem">Registry drift: {{ d.drift }}</div>{% endif %}
+  </div>
+  <div class="panel">
+    <b>Source and licence</b>
+    {% if d.source %}
+    <dl class="kv small" style="margin-top:.5rem">
+      <dt>source</dt><dd>{{ d.source.name }}</dd>
+      <dt>licence</dt><dd>{{ d.source.license }}</dd>
+      <dt>terms</dt><dd>{{ d.source.usage_terms or '–' }}</dd>
+      <dt>trust rank</dt><dd>{{ d.source.trust_rank }} <span class="muted">(lower wins in conflicts)</span></dd>
+    </dl>
+    {% endif %}
+  </div>
+  <div class="panel">
+    <b>Local file</b>
+    <dl class="kv small" style="margin-top:.5rem">
+      <dt>state</dt><dd>{{ d.local.state }}</dd>
+      <dt>path</dt><dd class="mono" style="word-break:break-all">{{ d.local.path }}</dd>
+      <dt>bytes</dt><dd>{{ d.local.bytes|bytes }}</dd>
+      {% if d.local.manifest %}
+      <dt>sha256</dt><dd class="mono" style="word-break:break-all">{{ d.local.manifest.sha256 }}</dd>
+      <dt>downloaded</dt><dd>{{ d.local.manifest.downloaded_at }}</dd>
+      {% endif %}
+    </dl>
+    {% if d.local.state != 'downloaded' %}<p class="small muted">Fetch with <code>shelf datasets fetch {{ d.dataset_id }}</code></p>{% endif %}
+  </div>
+</div>
+
+<h2>Load batches</h2>
+{% if d.batches %}
+<table>
+  <tr><th>batch</th><th>status</th><th class="r">read</th><th class="r">loaded</th><th class="r">rejected</th>
+      <th>parameters</th><th>file sha256</th><th>finished</th><th>took</th></tr>
+  {% for b in d.batches %}
+  <tr><td><a href="/batches/{{ b.batch_id }}">#{{ b.batch_id }}</a></td><td>{{ m.status(b.status) }}</td>
+      <td class="r">{{ b.rows_read|num }}</td><td class="r">{{ b.rows_loaded|num }}</td><td class="r">{{ b.rows_rejected|num }}</td>
+      <td class="mono small">{{ b.params|jsonval }}</td>
+      <td class="mono small" title="{{ b.file_sha256 }}">{{ (b.file_sha256 or '')[:12] }}…
+        {% if d.local.manifest and d.local.manifest.sha256 and b.file_sha256 != d.local.manifest.sha256 %}<span class="chip bad">differs from file</span>{% endif %}</td>
+      <td>{{ b.finished_at|when }}</td><td>{{ b.took|took }}</td></tr>
+  {% endfor %}
+</table>
+{% else %}
+<p class="muted">Not loaded yet.</p>
+{% endif %}
+{% endblock %}

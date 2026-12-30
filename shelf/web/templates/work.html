@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}{{ w.title }}{% endblock %}
+{% block content %}
+<p class="small"><a href="/works">← Catalogue</a></p>
+<h1>{{ w.title }}</h1>
+<p class="lead">{% for a in w.authors %}{{ a.name }}{% if a.role != 'author' %} ({{ a.role }}){% endif %}{% if not loop.last %}, {% endif %}{% else %}<span class="chip warn">no author</span>{% endfor %}
+  {% if w.first_published_year %} · first published {{ w.first_published_year }}{% endif %}
+  {% if w.series %} · {% for s in w.series %}{{ s.title }}{% if s.position_label %} #{{ s.position_label }}{% endif %}{% endfor %}{% endif %}
+  · work #{{ w.work_id }}</p>
+
+{% if w.description %}<div class="panel" style="margin-bottom:1rem">{{ w.description }}</div>{% endif %}
+
+<div class="grid">
+  <div class="panel stat"><div class="n">{{ w.editions|length }}</div><div class="l">editions in catalogue</div></div>
+  <div class="panel stat"><div class="n">{{ w.usage.source_editions|num }}</div><div class="l">source editions in staging</div></div>
+  <div class="panel stat"><div class="n">{{ w.usage.copies|num }}</div><div class="l">uploaded copies (all users)</div></div>
+  <div class="panel stat"><div class="n">{{ w.usage.readers|num }}</div><div class="l">readers tracking it</div></div>
+</div>
+
+<h2 id="provenance">Field provenance</h2>
+<p class="small muted">Each source asserts its own value. The canonical value is the one from the most trusted
+source (lowest trust rank). A correction is stored as a <code>user</code> assertion (rank 0), so the values it
+overrides stay visible and it can be withdrawn.</p>
+{% if error %}<div class="alert">Correction refused: {{ error }}</div>{% endif %}
+<table>
+  <tr><th>field</th><th>value by source (trust rank)</th><th>correct</th></tr>
+  {% for f in w.provenance %}
+  <tr>
+    <td class="mono">{{ f.field }}{% if f.conflict %}<br><span class="chip warn">sources disagree</span>{% endif %}</td>
+    <td>
+      <table class="compact">
+      {% for v in f['values'] %}
+        <tr><td class="{{ 'win' if v.wins else 'lose' }}">{{ v.value|jsonval|truncate(300) }}</td>
+            <td class="small nowrap">{{ v.source_id }} ({{ v.trust_rank }})</td>
+            <td class="small">{% if v.batch_id %}<a href="/batches/{{ v.batch_id }}">batch #{{ v.batch_id }}</a>{% else %}{{ v.retrieved_at|when }}{% endif %}</td></tr>
+      {% endfor %}
+      </table>
+    </td>
+    <td>
+      {% if f.field in w.editable_fields %}
+      <form method="post" action="/works/{{ w.work_id }}/correct">
+        <input type="hidden" name="field" value="{{ f.field }}">
+        <input type="text" name="value" placeholder="new value" size="18">
+        <button class="secondary">Set</button>
+        {% if f['values']|selectattr('source_id', 'equalto', 'user')|list %}
+        <button class="secondary" name="action" value="withdraw">Withdraw mine</button>
+        {% endif %}
+      </form>
+      {% endif %}
+    </td>
+  </tr>
+  {% else %}
+  <tr><td colspan="3" class="muted">No assertions recorded for this work.</td></tr>
+  {% endfor %}
+  {% set missing = w.editable_fields|reject('in', w.provenance|map(attribute='field')|list)|list %}
+  {% for field in missing %}
+  <tr><td class="mono">{{ field }}<br><span class="chip">no source</span></td><td class="muted">–</td>
+      <td><form method="post" action="/works/{{ w.work_id }}/correct">
+        <input type="hidden" name="field" value="{{ field }}">
+        <input type="text" name="value" placeholder="new value" size="18"> <button class="secondary">Set</button></form></td></tr>
+  {% endfor %}
+</table>
+
+<h2>Editions</h2>
+<table>
+  <tr><th>edition</th><th>publisher</th><th class="r">year</th><th>lang</th><th>format</th><th class="r">pages</th>
+      <th>identifiers</th><th class="r">copies</th></tr>
+  {% for e in w.editions %}
+  <tr><td>{{ e.title }} <span class="muted small">#{{ e.edition_id }}</span></td><td>{{ e.publisher or '–' }}</td>
+      <td class="r">{{ e.pub_year or '–' }}</td><td>{{ e.language or '–' }}</td>
+      <td>{{ e.format or '–' }}{% if e.is_ebook %} <span class="chip">ebook</span>{% endif %}</td>
+      <td class="r">{{ e.num_pages or '–' }}</td><td class="mono small">{{ e.ids or '–' }}</td>
+      <td class="r">{{ e.copies }}</td></tr>
+  {% else %}
+  <tr><td colspan="8" class="muted">No editions.</td></tr>
+  {% endfor %}
+</table>
+
+<div class="grid" style="margin-top:1rem">
+  <div class="panel">
+    <b>Identifier crosswalk</b>
+    <table class="compact small">
+    {% for x in w.external_ids %}<tr><td class="mono">{{ x.id_type }}</td><td class="mono">{{ x.value }}</td><td class="muted">{{ x.source_id }}</td></tr>
+    {% else %}<tr><td class="muted">none</td></tr>{% endfor %}
+    </table>
+  </div>
+  <div class="panel">
+    <b>Subjects by vocabulary</b>
+    {% for s in w.subjects %}
+      <div class="small" style="margin-top:.4rem"><span class="muted">{{ s.scheme }} · {{ s.source_id }}</span><br>
+      {% for l in s.labels[:12] %}<span class="chip">{{ l }}</span> {% endfor %}</div>
+    {% else %}<p class="muted small">none</p>{% endfor %}
+  </div>
+  <div class="panel">
+    <b>Recommender data</b>
+    {% if w.document %}
+      <p class="small">Document built {{ w.document.built_at|when }} · <span class="mono">{{ w.document.doc_sha256[:12] }}…</span></p>
+      {% for e in w.embeddings %}<p class="small">{{ e.model_id }}: {% if e.stale %}<span class="chip warn">stale</span>{% else %}<span class="chip ok">current</span>{% endif %}</p>
+      {% else %}<p class="small"><span class="chip warn">not embedded</span></p>{% endfor %}
+      <details><summary class="small">embedded text</summary><pre>{{ w.document.document }}</pre></details>
+    {% else %}
+      <p class="muted small">No document yet (<code>shelf embed</code>).</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

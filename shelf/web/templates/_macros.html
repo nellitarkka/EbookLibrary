@@ -1,0 +1,26 @@
+{% macro status(s) -%}
+  {%- set cls = {'succeeded': 'ok', 'done': 'ok', 'loaded': 'ok', 'verified': 'ok',
+                 'failed': 'bad', 'file changed since load': 'bad',
+                 'running': 'info', 'queued': 'info', 'downloaded': 'info',
+                 'partial': 'warn', 'unverified': 'warn'}.get(s, '') -%}
+  <span class="chip {{ cls }}">{{ s or '–' }}</span>
+{%- endmacro %}
+
+{% macro passed(p) -%}
+  {%- if p %}<span class="chip ok">pass</span>{% else %}<span class="chip bad">fail</span>{% endif -%}
+{%- endmacro %}
+
+{% macro pager(request, page, n, page_size) -%}
+  {%- if page > 1 or n >= page_size %}
+  <div class="pager">
+    {% if page > 1 %}<a href="{{ page_url(request, page - 1) }}">← previous</a>{% endif %}
+    <span class="muted">page {{ page }}</span>
+    {% if n >= page_size %}<a href="{{ page_url(request, page + 1) }}">next →</a>{% endif %}
+  </div>
+  {%- endif %}
+{%- endmacro %}
+
+{% macro spark(values) -%}
+  {%- set pts = sparkline(values) -%}
+  {%- if pts %}<svg class="spark" width="120" height="24" viewBox="0 0 120 24"><polyline points="{{ pts }}"/></svg>{% endif -%}
+{%- endmacro %}

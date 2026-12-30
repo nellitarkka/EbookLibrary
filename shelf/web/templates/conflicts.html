@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Conflicts{% endblock %}
+{% block content %}
+<h1>Source conflicts</h1>
+<p class="lead">Fields where two or more sources assert different values. Nothing is overwritten: the most trusted
+source wins the canonical column, and every value stays here for curation.</p>
+
+<p class="small">
+  <a href="/conflicts" class="chip {% if not field %}info{% endif %}">all</a>
+  {% for f in fields %}<a href="/conflicts?field={{ f.field }}" class="chip {% if f.field == field %}info{% endif %}">{{ f.entity_type }}.{{ f.field }} × {{ f.n|num }}</a> {% endfor %}
+</p>
+
+<table>
+  <tr><th>entity</th><th>field</th><th>values by source</th><th>winner</th></tr>
+  {% for c in rows %}
+  <tr><td>{% if c.work_id %}<a href="/works/{{ c.work_id }}#provenance">{{ c.label or '?' }}</a>{% else %}{{ c.label or '?' }}{% endif %}
+          <div class="muted small">{{ c.entity_type }} #{{ c.entity_id }}</div></td>
+      <td class="mono">{{ c.field }}</td>
+      <td><table class="compact small">{% for src, val in c.values_by_source.items() %}
+        <tr><td class="{{ 'win' if src == c.winner else 'lose' }}">{{ val|jsonval|truncate(160) }}</td><td class="muted">{{ src }}</td></tr>{% endfor %}</table></td>
+      <td>{{ c.winner }}</td></tr>
+  {% else %}
+  <tr><td colspan="4" class="muted">No conflicts. Sources agree, or only one source has been loaded.</td></tr>
+  {% endfor %}
+</table>
+{{ m.pager(request, page, rows|length, page_size) }}
+{% endblock %}

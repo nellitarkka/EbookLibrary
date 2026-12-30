@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Works{% endblock %}
+{% block content %}
+<h1>Catalogue</h1>
+<p class="lead">Canonical works: the abstract book, grouping all its editions. Search matches normalised
+titles (accents and punctuation removed, trigram similarity) and author names. The issue filters list the
+records behind each data-quality check.</p>
+
+<form class="filters" method="get">
+  <input type="search" name="q" value="{{ q or '' }}" placeholder="title or author" size="32">
+  <select name="issue"><option value="">no issue filter</option>
+    {% for key, v in issues.items() %}<option value="{{ key }}" {% if key == issue %}selected{% endif %}>{{ v[0] }}</option>{% endfor %}</select>
+  <button>Search</button>
+</form>
+
+{% if issue and issue in issues %}<p class="note small">Showing: {{ issues[issue][0] }}</p>{% endif %}
+
+<table>
+  <tr><th>work</th><th>authors</th><th class="r">year</th><th>lang</th><th class="r">editions</th>
+      <th>genres</th><th>description</th></tr>
+  {% for w in rows %}
+  <tr><td><a href="/works/{{ w.work_id }}">{{ w.title }}</a> <span class="muted small">#{{ w.work_id }}</span></td>
+      <td>{{ w.authors or '–' }}</td>
+      <td class="r">{{ w.first_published_year or '–' }}</td>
+      <td>{{ w.original_language or '–' }}</td>
+      <td class="r">{{ w.edition_count }}</td>
+      <td class="small">{% for g in (w.genres or [])[:3] %}<span class="chip">{{ g }}</span> {% endfor %}</td>
+      <td>{% if w.has_description %}<span class="chip ok">yes</span>{% else %}<span class="chip warn">missing</span>{% endif %}</td></tr>
+  {% else %}
+  <tr><td colspan="7" class="muted">No works match.</td></tr>
+  {% endfor %}
+</table>
+{{ m.pager(request, page, rows|length, page_size) }}
+{% endblock %}

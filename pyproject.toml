@@ -1,0 +1,26 @@
+[project]
+name = "shelf"
+version = "0.1.0"
+description = "Self-hosted social ebook library: data layer (catalogue, ingestion, lending, recommendations)"
+requires-python = ">=3.11"
+dependencies = ["psycopg[binary]>=3.1", "requests>=2.31"]
+
+[project.optional-dependencies]
+web = ["fastapi>=0.110", "jinja2>=3.1", "uvicorn>=0.29", "python-multipart>=0.0.9"]
+dev = ["pytest>=8", "httpx>=0.27", "shelf[web]"]
+
+[project.scripts]
+shelf = "shelf.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["shelf*"]
+
+[tool.setuptools.package-data]
+shelf = ["transform/*.sql", "web/templates/*.html", "web/static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Datasets{% endblock %}
+{% block content %}
+<h1>Dataset registry</h1>
+<p class="lead">Every external dataset the project can use, why it is needed, and where it stands:
+<span class="chip">registered</span> → <span class="chip info">downloaded</span> (file plus checksum manifest)
+→ <span class="chip ok">loaded</span> (a successful load batch). <b>Integrity</b> compares the SHA-256 in the
+download manifest with the SHA-256 recorded by the last load.</p>
+
+{% if drift %}
+<div class="note">{{ drift }} dataset(s) differ between <code>catalog.py</code> and <code>meta.dataset</code>.
+  <form class="inline" method="post" action="/datasets/sync"><button>Sync registry to database</button></form></div>
+{% endif %}
+
+<form class="filters" method="get">
+  <select name="entity"><option value="">all entities</option>
+    {% for e in entities %}<option {% if e == entity %}selected{% endif %}>{{ e }}</option>{% endfor %}</select>
+  <select name="genre"><option value="">all subsets</option>
+    {% for g in genres %}<option {% if g == genre %}selected{% endif %}>{{ g }}</option>{% endfor %}</select>
+  <select name="stage"><option value="">any stage</option>
+    {% for s in ['registered', 'downloaded', 'loaded'] %}<option {% if s == stage %}selected{% endif %}>{{ s }}</option>{% endfor %}</select>
+  <button class="secondary">Filter</button>
+  <span class="muted small">{{ rows|length }} datasets</span>
+</form>
+
+<table>
+  <tr><th>dataset</th><th>entity</th><th>subset</th><th class="r">records</th><th class="r">size</th>
+      <th>stage</th><th>integrity</th><th class="r">rows loaded</th><th>loader</th></tr>
+  {% for d in rows %}
+  <tr>
+    <td><a href="/datasets/{{ d.dataset_id }}">{{ d.dataset_id }}</a>
+        <div class="muted small">{{ d.role }}</div>
+        {% if d.drift %}<span class="chip warn">registry drift: {{ d.drift }}</span>{% endif %}</td>
+    <td>{{ d.entity }}</td>
+    <td>{{ d.genre_subset or 'complete' }}</td>
+    <td class="r">{{ d.approx_records|num }}</td>
+    <td class="r">{{ (d.local.bytes or d.approx_bytes)|bytes }}</td>
+    <td>{{ m.status(d.stage) }}{% if d.local.state == 'partial' %} {{ m.status('partial') }}{% endif %}</td>
+    <td>{% if d.integrity %}{{ m.status(d.integrity) }}{% else %}<span class="muted">–</span>{% endif %}</td>
+    <td class="r">{{ d.batch.rows_loaded|num if d.batch else '–' }}</td>
+    <td>{% if d.loader %}<code>{{ d.loader }}</code>{% else %}<span class="chip warn">no loader</span>{% endif %}</td>
+  </tr>
+  {% endfor %}
+</table>
+{% endblock %}

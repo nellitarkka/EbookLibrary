@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}{{ u.handle }}{% endblock %}
+{% block content %}
+<p class="small"><a href="/users">← Users</a></p>
+<h1>{{ u.display_name }} <span class="muted small">@{{ u.handle }}</span></h1>
+<p class="lead"><a href="/users/{{ u.handle }}/export.json">Download everything Shelf stores about this user (JSON)</a></p>
+
+<h2>Shelves</h2>
+{% set labels = {'reading': 'Currently reading', 'want_to_read': 'Want to read', 'read': 'Read'} %}
+<div class="grid">
+{% for st in ['reading', 'want_to_read', 'read'] %}
+  <div class="panel"><b>{{ labels[st] }}</b>
+  {% set entries = u.shelves|selectattr('status', 'equalto', st)|list %}
+  <table class="compact small">
+  {% for r in entries %}
+    <tr><td><a href="/works/{{ r.work_id }}">{{ r.title }}</a><div class="muted">{{ r.authors or '' }}</div>
+        {% if r.notes %}<div>{{ r.notes }}</div>{% endif %}</td>
+        <td class="r">{% if r.rating %}{{ '★' * r.rating }}{% endif %}<div class="muted">{{ r.finished_on or r.started_on or '' }}</div></td></tr>
+  {% else %}<tr><td class="muted">empty</td></tr>{% endfor %}
+  </table></div>
+{% endfor %}
+</div>
+
+<h2>Files</h2>
+<p class="small muted">Files are stored once by SHA-256. Each upload is matched to a catalogue edition by ISBN, by
+fuzzy title and author, or by creating a new work. Fuzzy matches under 0.85 confidence should be confirmed.</p>
+<table>
+  <tr><th>file</th><th>format</th><th class="r">size</th><th>matched edition</th><th>method</th><th class="r">confidence</th><th>lending</th></tr>
+  {% for c in u.copies %}
+  <tr><td>{{ c.original_filename }}<div class="mono small muted">{{ c.sha256[:16] }}…</div></td>
+      <td>{{ c.media_type }}</td><td class="r">{{ c.size_bytes|bytes }}</td>
+      <td>{% if c.work_id %}<a href="/works/{{ c.work_id }}">{{ c.edition_title }}</a>{% else %}<span class="chip bad">unresolved</span>{% endif %}</td>
+      <td>{{ c.match_method or '–' }}</td>
+      <td class="r">{% if c.match_confidence is not none %}{% if c.match_method == 'fuzzy' and c.match_confidence < 0.85 %}<span class="chip warn">{{ '%.2f'|format(c.match_confidence) }}</span>{% else %}{{ '%.2f'|format(c.match_confidence) }}{% endif %}{% else %}–{% endif %}</td>
+      <td>{% if c.is_lent_out %}<span class="chip info">lent out, due {{ c.due_at|when }}</span>{% elif c.is_lendable %}lendable{% else %}<span class="muted">private</span>{% endif %}</td></tr>
+  {% else %}
+  <tr><td colspan="7" class="muted">No files.</td></tr>
+  {% endfor %}
+</table>
+
+<div class="grid" style="margin-top:1rem">
+  <div class="panel"><b>Groups</b>
+    <table class="compact small">{% for g in u.groups %}<tr><td>{{ g.name }}</td><td>{{ g.role }}</td><td class="r">{{ g.members }} members</td></tr>
+    {% else %}<tr><td class="muted">none</td></tr>{% endfor %}</table></div>
+  <div class="panel"><b>Loans</b>
+    <p class="small muted">One copy, one reader: the database allows one active loan per copy, and only between members of a shared group.</p>
+    <table class="compact small">{% for l in u.loans %}<tr><td>{{ l.original_filename }}</td><td>{{ l.lender }} → {{ l.borrower }}</td>
+      <td>{% if l.returned_at %}returned {{ l.returned_at|when }}{% elif l.overdue %}<span class="chip bad">overdue</span>{% else %}due {{ l.due_at|when }}{% endif %}</td></tr>
+    {% else %}<tr><td class="muted">none</td></tr>{% endfor %}</table></div>
+  <div class="panel"><b>Stored recommendations</b>
+    <table class="compact small">{% for r in u.recommendations %}<tr><td><a href="/works/{{ r.work_id }}">{{ r.title }}</a>
+      {% if r.explanation %}<div class="muted">{{ r.explanation }}</div>{% endif %}</td><td class="r">{{ '%.2f'|format(r.score) }}</td></tr>
+    {% else %}<tr><td class="muted">none</td></tr>{% endfor %}</table></div>
+</div>
+{% endblock %}

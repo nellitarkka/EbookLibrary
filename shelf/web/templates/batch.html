@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Batch #{{ b.batch_id }}{% endblock %}
+{% block content %}
+<p class="small"><a href="/batches">← Lineage</a></p>
+<h1>Batch #{{ b.batch_id }} {{ m.status(b.status) }}</h1>
+<p class="lead">{% if b.dataset_id %}<a href="/datasets/{{ b.dataset_id }}">{{ b.dataset_title or b.dataset_id }}</a>{% else %}Unregistered file{% endif %}
+  loaded as <code>{{ b.kind }}</code> into <code>{{ b.staging_table or '?' }}</code>.</p>
+
+{% if b.error %}<div class="alert"><b>Load failed:</b> {{ b.error }}</div>{% endif %}
+
+<div class="grid">
+  <div class="panel stat"><div class="n">{{ b.rows_read|num }}</div><div class="l">records read</div></div>
+  <div class="panel stat"><div class="n">{{ b.rows_loaded|num }}</div><div class="l">rows written to staging</div></div>
+  <div class="panel stat"><div class="n">{{ b.rows_rejected|num }}</div><div class="l">rejected (kept below)</div></div>
+  <div class="panel stat">
+    <div class="n">{{ b.rows_current|num if b.rows_current is not none else 'n/a' }}</div>
+    <div class="l">{% if b.rows_current is not none %}rows still current (later loads re-stamp rows they update){% else %}not counted: table too large{% endif %}</div>
+  </div>
+</div>
+
+<h2>Provenance record</h2>
+<div class="panel">
+<dl class="kv small">
+  <dt>source</dt><dd>{{ b.source_id }}</dd>
+  <dt>file</dt><dd class="mono" style="word-break:break-all">{{ b.file_path }}</dd>
+  <dt>sha256</dt><dd class="mono" style="word-break:break-all">{{ b.file_sha256 }}</dd>
+  <dt>parameters</dt><dd class="mono">{{ b.params|jsonval }}</dd>
+  <dt>started</dt><dd>{{ b.started_at|when }}</dd>
+  <dt>finished</dt><dd>{{ b.finished_at|when }} ({{ b.took|took }})</dd>
+</dl>
+</div>
+
+{% if b.assertions %}
+<h2>Catalogue assertions from this batch</h2>
+<table class="compact">
+  <tr><th>entity</th><th>field</th><th class="r">assertions</th></tr>
+  {% for a in b.assertions %}<tr><td>{{ a.entity_type }}</td><td class="mono">{{ a.field }}</td><td class="r">{{ a.n|num }}</td></tr>{% endfor %}
+</table>
+{% endif %}
+
+<h2>Rejected records</h2>
+{% if b.reject_reasons %}
+<p class="small">
+{% for r in b.reject_reasons %}<span class="chip warn">{{ r.kind }} × {{ r.n|num }}</span> {% endfor %}
+</p>
+<table>
+  <tr><th class="r">line</th><th>reason</th><th>payload</th></tr>
+  {% for r in b.rejects %}
+  <tr><td class="r mono">{{ r.line_no }}</td><td class="small">{{ r.reason }}</td>
+      <td><pre>{{ r.payload }}{% if r.payload_len and r.payload_len > 400 %} … ({{ r.payload_len|num }} chars){% endif %}</pre></td></tr>
+  {% endfor %}
+</table>
+{{ m.pager(request, page, b.rejects|length, page_size) }}
+{% else %}
+<p class="muted">No rejects.</p>
+{% endif %}
+{% endblock %}

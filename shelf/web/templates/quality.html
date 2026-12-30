@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Quality{% endblock %}
+{% block content %}
+<h1>Data quality</h1>
+<p class="lead">Checks across all layers, stored in <code>meta.quality_result</code> on every run, so quality can be
+followed across loads. The trend line shows the last 20 runs. "Inspect" opens the records a check counts.</p>
+
+<form method="post" action="/quality/run" style="margin-bottom:1rem">
+  <button>Run checks now</button>
+  {% if latest %}<span class="muted small">Last run {{ latest.at|when }}: {{ latest.failed }} failing</span>{% endif %}
+</form>
+
+{% if checks %}
+<table>
+  <tr><th>layer</th><th>check</th><th class="r">value</th><th>rule</th><th>status</th><th>trend</th><th>meaning</th><th></th></tr>
+  {% for c in checks %}
+  <tr><td>{{ c.layer }}</td><td class="mono">{{ c.check }}</td>
+      <td class="r">{{ c.latest|num }}</td>
+      <td class="small">{% if c.direction == 'info' or c.threshold is none %}info{% elif c.direction == 'min' %}≥ {{ c.threshold|num }}{% else %}≤ {{ c.threshold|num }}{% endif %}</td>
+      <td>{% if c.threshold is none %}<span class="chip info">info</span>{% else %}{{ m.passed(c.passed) }}{% endif %}</td>
+      <td>{{ m.spark(c.history|map(attribute='value')|list) }}</td>
+      <td class="small">{{ c.detail }}</td>
+      <td class="small">{% if c.issue %}<a href="/works?issue={{ c.issue }}">inspect</a>{% endif %}</td></tr>
+  {% endfor %}
+</table>
+{% else %}
+<p class="muted">No results yet. Run the checks.</p>
+{% endif %}
+{% endblock %}
