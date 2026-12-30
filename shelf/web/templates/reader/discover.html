@@ -1,0 +1,35 @@
+{% extends "reader/base.html" %}
+{% import "reader/_m.html" as m %}
+{% block title %}Discover{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <h1>{% if q %}Results for “{{ q }}”{% elif tag %}{{ tag.replace('-', ' ')|capitalize }}{% else %}Discover{% endif %}</h1>
+    <p class="lead">{% if q %}{{ books|length }} book{{ 's' if books|length != 1 }} found{% else %}The most loved young adult books, from 15,000 titles{% endif %}</p>
+  </div>
+</section>
+
+<form class="big-search" action="/discover" method="get" role="search">
+  <input name="q" type="search" value="{{ q }}" placeholder="Search by title or author" aria-label="Search by title or author">
+  <button class="btn btn-primary" type="submit">Search</button>
+</form>
+
+<div class="chips chips-scroll">
+  <a class="chip {{ 'on' if not tag and not q }}" href="/discover">All popular</a>
+  {% for t in tags %}<a class="chip {{ 'on' if tag == t }}" href="/discover?tag={{ t|urlencode }}">{{ t.replace('-', ' ') }}</a>{% endfor %}
+</div>
+
+{% if books %}
+<div class="grid">
+  {% for b in books %}{{ m.card(b) }}{% endfor %}
+</div>
+{% if not q and books|length == 36 %}
+<div class="pager">
+  {% if page_no > 1 %}<a class="btn btn-ghost" href="?{% if tag %}tag={{ tag|urlencode }}&{% endif %}page_no={{ page_no - 1 }}">← Previous</a>{% endif %}
+  <a class="btn btn-ghost" href="?{% if tag %}tag={{ tag|urlencode }}&{% endif %}page_no={{ page_no + 1 }}">More books →</a>
+</div>
+{% endif %}
+{% else %}
+<div class="empty"><p>No books found. Try a shorter title or just the author’s last name.</p></div>
+{% endif %}
+{% endblock %}

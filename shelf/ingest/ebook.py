@@ -6,11 +6,13 @@ which the resolver uses to link the file to a catalogue edition.
 """
 from __future__ import annotations
 
+import posixpath
 import re
 import struct
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import unquote
 from xml.etree import ElementTree as ET
 
 from ..ids import normalize_isbn
@@ -102,6 +104,46 @@ def read_epub(path: Path) -> FileMetadata:
         elif scheme or ":" in value:
             md.other_ids[scheme or value.split(":")[0].lower()] = value
     return md
+
+
+IMAGE_TYPES = {"image/jpeg": "jpg", "image/jpg": "jpg", "image/png": "png", "image/gif": "gif", "image/webp": "webp"}
+MAX_COVER_BYTES = 5 * 1024 * 1024
+
+
+def epub_cover(path: str | Path) -> tuple[bytes, str] | None:
+    """The cover image of an EPUB as (bytes, extension), or None.
+
+    EPUB 3 marks it with properties="cover-image"; EPUB 2 with
+    <meta name="cover" content="ITEM-ID">; otherwise take an image item whose
+    id or file name says "cover".
+    """
+    try:
+        with zipfile.ZipFile(path) as z:
+            container = ET.fromstring(z.read("META-INF/container.xml"))
+            opf_path = container.find(".//c:rootfile", NS).get("full-path")
+            opf = ET.fromstring(z.read(opf_path))
+            items = [i for i in opf.findall("opf:manifest/opf:item", NS)
+                     if (i.get("media-type") or "").lower() in IMAGE_TYPES]
+            meta_id = next((m.get("content") for m in opf.findall("opf:metadata/opf:meta", NS)
+                            if m.get("name") == "cover"), None)
+            # (Elements without children are falsy, so compare with None explicitly.)
+            item = None
+            for test in (lambda i: "cover-image" in (i.get("properties") or "").split(),
+                         lambda i: meta_id is not None and i.get("id") == meta_id,
+                         lambda i: "cover" in (i.get("id", "") + i.get("href", "")).lower()):
+                item = next((i for i in items if test(i)), None)
+                if item is not None:
+                    break
+            if item is None:
+                return None
+            base = opf_path.rsplit("/", 1)[0] + "/" if "/" in opf_path else ""
+            href = posixpath.normpath(base + unquote(item.get("href")))
+            info = z.getinfo(href)
+            if info.file_size > MAX_COVER_BYTES:
+                return None
+            return z.read(info), IMAGE_TYPES[item.get("media-type").lower()]
+    except (KeyError, AttributeError, ET.ParseError, zipfile.BadZipFile, OSError):
+        return None
 
 
 # ---------------------------------------------------------------- MOBI / AZW3

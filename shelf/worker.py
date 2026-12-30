@@ -7,7 +7,8 @@ import traceback
 
 from .ingest.openlibrary import OpenLibraryClient, enrich_work
 from .reco import documents
-from .reco.embed import HashingEmbedder, embed_stale
+from .reco import cards
+from .reco.embed import embed_stale, get_embedder
 
 MAX_ATTEMPTS = 5
 
@@ -19,7 +20,8 @@ def handle(conn, kind: str, payload: dict, ol: OpenLibraryClient | None) -> None
                         ON CONFLICT DO NOTHING""", (json.dumps(payload),))
     elif kind == "build_document":
         documents.build(conn, [payload["work_id"]])
-        embed_stale(conn, HashingEmbedder())
+        cards.refresh(conn, [payload["work_id"]])
+        embed_stale(conn, get_embedder(), work_ids=[payload["work_id"]])
     else:
         raise ValueError(f"unknown job kind {kind}")
 

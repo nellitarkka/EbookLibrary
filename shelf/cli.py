@@ -3,6 +3,7 @@
   shelf init                               create/upgrade schema, sync dataset catalog
   shelf datasets list [--genre poetry]     show the dataset registry
   shelf datasets fetch gr_books_poetry     download a dataset (resumable, checksummed)
+  shelf datasets subset young_adult        most popular works of a genre + what they reference
   shelf load books FILE [--limit N]        load a Goodreads file into staging
   shelf transform                          staging -> canonical catalog
   shelf enrich [--limit N]                 Open Library enrichment for works with ISBNs
@@ -10,6 +11,7 @@
   shelf lineage                            show load batches
   shelf upload USER FILE                   add an ebook to a user's library
   shelf embed                              build documents + embeddings
+  shelf cards                              refresh cover/rating cards and similar-book links
   shelf worker                             process queued background jobs
   shelf web [--port 8000]                  data console in the browser (http://127.0.0.1:8000)
 """
@@ -27,13 +29,17 @@ from .reco import documents, embed
 
 
 def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):  # Windows consoles default to cp1252
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser(prog="shelf", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("init")
     ds = sub.add_parser("datasets")
-    ds.add_argument("action", choices=["list", "fetch", "json"])
+    ds.add_argument("action", choices=["list", "fetch", "json", "subset"])
     ds.add_argument("dataset_id", nargs="?")
     ds.add_argument("--genre")
+    ds.add_argument("--works", type=int, default=15000, help="subset: number of works to keep")
     ld = sub.add_parser("load")
     ld.add_argument("kind", choices=sorted(goodreads.SPECS))
     ld.add_argument("file", type=Path)
@@ -51,6 +57,7 @@ def main(argv: list[str] | None = None) -> int:
     up.add_argument("handle")
     up.add_argument("file", type=Path)
     sub.add_parser("embed")
+    sub.add_parser("cards")
     sub.add_parser("worker")
     web = sub.add_parser("web")
     web.add_argument("--host", default="127.0.0.1", help="keep local: the console has no login yet")
@@ -73,6 +80,11 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if a.cmd == "datasets" and a.action == "fetch":
         print(download.fetch(a.dataset_id))
+        return 0
+    if a.cmd == "datasets" and a.action == "subset":
+        from .datasets import subset
+        for kind, path in subset.make(a.dataset_id, max_works=a.works).items():
+            print(kind, path)
         return 0
 
     with db.connect() as conn:
@@ -100,7 +112,7 @@ def main(argv: list[str] | None = None) -> int:
         elif a.cmd == "quality":
             md = quality.to_markdown(quality.run(conn))
             if a.out:
-                a.out.write_text(md + "\n")
+                a.out.write_text(md + "\n", encoding="utf-8")
             print(md)
         elif a.cmd == "lineage":
             for r in conn.execute("""SELECT batch_id, dataset_id, status, rows_read, rows_loaded, rows_rejected,
@@ -113,9 +125,13 @@ def main(argv: list[str] | None = None) -> int:
             res = library.upload(conn, uid, a.file)
             res.pop("metadata")
             print(json.dumps(res))
+        elif a.cmd == "cards":
+            from .reco import cards
+            print(json.dumps(cards.refresh(conn)))
         elif a.cmd == "embed":
             print("documents:", documents.build(conn))
-            print("embedded:", embed.embed_stale(conn, embed.HashingEmbedder()))
+            e = embed.get_embedder()
+            print(f"embedded ({e.model_id}):", embed.embed_stale(conn, e))
         elif a.cmd == "worker":
             from .worker import run_all
             print("jobs processed:", run_all(conn))

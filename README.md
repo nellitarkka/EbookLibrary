@@ -50,8 +50,33 @@ pytest
 The database URL defaults to `postgresql://shelf:shelf@localhost:5432/shelf`. Override it with
 `SHELF_DATABASE_URL`.
 
+## Reader app
+
+`shelf web` now serves two things behind one login (`SHELF_ADMIN_PASSWORD`):
+
+* **`/`: the reader app.** A visual bookshelf (spines and covers), ebook uploads (EPUB covers are
+  extracted), reading status and 1-5 star ratings, Discover (search and themes), For You
+  (recommendations with grounded reasons, plus "continue your series") and Insights (reading stats
+  and taste profile).
+* **`/console`: the data console** (datasets, lineage, provenance, quality).
+
+Loading a genre collection the size a free hosted database can hold:
+
+```bash
+shelf datasets fetch gr_books_young_adult   # plus gr_authors, gr_works, gr_series, gr_genres
+shelf datasets subset young_adult --works 15000
+shelf load books data/subset/young_adult/goodreads_books_young_adult.json.gz --dataset-id gr_books_young_adult
+#   ... authors, works, series, genres from data/subset/young_adult/
+shelf transform
+shelf cards        # cover/rating cards + "readers also enjoyed" links
+shelf embed        # semantic embeddings (fastembed, BAAI/bge-small-en-v1.5): pip install -e ".[ml]"
+```
+
+Settings live in a git-ignored `.env` (`SHELF_DATABASE_URL`, `SHELF_ADMIN_PASSWORD`,
+`SHELF_SECRET_KEY`). The `Dockerfile` deploys to Railway with a volume at `/app/storage` for uploads.
+
 ## Not built yet
 
-The reader-facing web app and the API layer with authentication (the data console in `shelf/web/` has no login and is for local use), the LLM explanation step (retrieval and evidence
-are ready in `shelf/reco/embed.py`), a real sentence-embedding model (the hashing baseline is a
-stand-in), and the other enrichment sources (Google Books, Hardcover, Wikidata).
+Multi-user accounts (the app has one owner and one password), the LLM explanation step (retrieval and evidence
+are ready in `shelf/reco/recommend.py`), a background worker on Railway (uploads are
+processed inline; Open Library enrichment jobs queue up), and the other enrichment sources (Google Books, Hardcover, Wikidata).

@@ -1,11 +1,13 @@
 """Shelf web console: a server-rendered view over the data layer.
 
-Run with `shelf web` (binds to 127.0.0.1). There is no authentication yet, and
-the library pages show personal data, so do not expose this on a network.
+Run with `shelf web` (binds to 127.0.0.1). Set SHELF_ADMIN_PASSWORD to require a
+login (see auth.py); always set it before exposing this on a network.
 """
 from __future__ import annotations
 
+import asyncio
 import json
+import os
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -21,10 +23,12 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .. import db, library, merge, quality
 from ..datasets import catalog
+from . import auth
 from . import queries as Q
 
 HERE = Path(__file__).parent
 templates = Jinja2Templates(directory=str(HERE / "templates"))
+templates.env.globals["auth_enabled"] = auth.enabled
 
 
 # ------------------------------------------------------------------ template filters
@@ -83,8 +87,59 @@ def get_conn() -> Iterator[psycopg.Connection]:
 
 Conn = Depends(get_conn)
 
+if os.environ.get("RAILWAY_ENVIRONMENT") and not auth.enabled():
+    raise RuntimeError("Refusing to start on Railway without SHELF_ADMIN_PASSWORD set")
+
 app = FastAPI(title="Shelf console", docs_url=None, redoc_url=None)
 app.mount("/static", StaticFiles(directory=str(HERE / "static")), name="static")
+
+
+@app.middleware("http")
+async def require_login(request: Request, call_next):
+    if auth.enabled() and not auth.is_open(request.url.path) \
+            and not auth.valid_token(request.cookies.get(auth.COOKIE)):
+        if request.method == "GET":
+            target = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+            return RedirectResponse(f"/login?next={quote(target)}", status_code=303)
+        return JSONResponse({"detail": "login required"}, status_code=401)
+    return await call_next(request)
+
+
+def _safe_next(target: str | None) -> str:
+    # only same-site paths, never "//host" or absolute URLs
+    return target if target and target.startswith("/") and not target.startswith("//") else "/"
+
+
+@app.get("/healthz")
+def healthz():
+    return {"ok": True}
+
+
+@app.get("/login", response_class=HTMLResponse)
+def login_form(request: Request, next: str = "/"):
+    if not auth.enabled() or auth.valid_token(request.cookies.get(auth.COOKIE)):
+        return RedirectResponse(_safe_next(next), status_code=303)
+    return render(request, "login.html", next=_safe_next(next), error=None)
+
+
+@app.post("/login")
+async def login(request: Request, password: str = Form(""), next: str = Form("/")):
+    if not auth.check_password(password):
+        await asyncio.sleep(1)  # slow down guessing
+        return templates.TemplateResponse(request, "login.html", {
+            "next": _safe_next(next), "error": "Wrong password."}, status_code=401)
+    resp = RedirectResponse(_safe_next(next), status_code=303)
+    resp.set_cookie(auth.COOKIE, auth.make_token(), max_age=auth.MAX_AGE, httponly=True,
+                    samesite="lax", secure=request.url.scheme == "https"
+                    or request.headers.get("x-forwarded-proto") == "https")
+    return resp
+
+
+@app.post("/logout")
+def logout():
+    resp = RedirectResponse("/login", status_code=303)
+    resp.delete_cookie(auth.COOKIE)
+    return resp
 
 
 def render(request: Request, name: str, **ctx) -> HTMLResponse:
@@ -95,8 +150,8 @@ def render(request: Request, name: str, **ctx) -> HTMLResponse:
 async def db_unavailable(request: Request, exc: psycopg.OperationalError):
     return templates.TemplateResponse(request, "error.html", {
         "title": "Database unavailable",
-        "message": "Shelf could not reach PostgreSQL. Start it with `docker compose up -d`, "
-                   "then run `shelf init`.", "detail": str(exc)}, status_code=503)
+        "message": "Shelf could not reach PostgreSQL. Check SHELF_DATABASE_URL (or start a local one "
+                   "with `docker compose up -d`), then run `shelf init`.", "detail": str(exc)}, status_code=503)
 
 
 def _404(what: str):
@@ -110,7 +165,7 @@ async def http_error(request: Request, exc: StarletteHTTPException):
 
 
 # ------------------------------------------------------------------ overview
-@app.get("/", response_class=HTMLResponse)
+@app.get("/console", response_class=HTMLResponse)
 def overview(request: Request, conn=Conn):
     datasets = Q.dataset_overview(conn)
     stages = {s: sum(d["stage"] == s for d in datasets) for s in ("registered", "downloaded", "loaded")}
@@ -246,3 +301,9 @@ def user_export(handle: str, conn=Conn):
     body = json.dumps(data, default=_jsonable, ensure_ascii=False, indent=2)
     return JSONResponse(content=json.loads(body), headers={
         "Content-Disposition": f'attachment; filename="shelf-export-{handle}.json"'})
+
+
+# ------------------------------------------------------------------ reader app
+from . import reader  # noqa: E402
+
+reader.register(app, get_conn, templates)

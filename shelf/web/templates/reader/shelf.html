@@ -1,0 +1,62 @@
+{% extends "reader/base.html" %}
+{% import "reader/_m.html" as m %}
+{% block title %}My Shelf{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <h1>My Shelf</h1>
+    <p class="lead">{% if counts.all %}{{ counts.all }} book{{ 's' if counts.all != 1 }} · {{ counts.read }} read · {{ counts.reading }} reading now{% else %}Your personal library starts here.{% endif %}</p>
+  </div>
+  {% if books %}
+  <div class="view-toggle" role="group" aria-label="View">
+    <a href="?tab={{ tab }}&view=spines" class="{{ 'on' if view == 'spines' }}">Shelf</a>
+    <a href="?tab={{ tab }}&view=covers" class="{{ 'on' if view == 'covers' }}">Covers</a>
+  </div>
+  {% endif %}
+</section>
+
+{% if counts.all %}
+<nav class="tabs" aria-label="Filter shelf">
+  {% for key, label in [('all', 'All'), ('reading', 'Reading'), ('want_to_read', 'Want to read'), ('read', 'Read'), ('ebooks', 'My ebooks')] %}
+  <a href="?tab={{ key }}&view={{ view }}" class="{{ 'on' if tab == key }}">{{ label }} <span>{{ counts[key] }}</span></a>
+  {% endfor %}
+</nav>
+{% endif %}
+
+{% if books and view == 'spines' %}
+<div class="bookcase">
+  {% for b in books %}
+  <div class="slot">
+    <a class="spine{% if b.status == 'reading' %} is-reading{% endif %}" href="/book/{{ b.work_id }}" style="{{ spine_style(b) }}" aria-label="{{ b.title }}{% if b.authors %} by {{ b.authors }}{% endif %}">
+      <span class="spine-title">{{ b.title }}</span>
+      {% if b.authors %}<span class="spine-author">{{ b.authors.split(',')[0].split(' ')[-1] }}</span>{% endif %}
+      <span class="spine-pop" aria-hidden="true">
+        {{ m.cover(b, 'sm', link=False) }}
+        <span class="pop-title">{{ b.title }}</span>
+        {% if b.rating %}<span class="pop-stars">{{ '★' * b.rating }}</span>{% elif b.status %}<span class="pop-status">{{ m.status_label(b.status) }}</span>{% endif %}
+      </span>
+    </a>
+  </div>
+  {% endfor %}
+</div>
+{% elif books %}
+<div class="grid">
+  {% for b in books %}{{ m.card(b, quick=False) }}{% endfor %}
+</div>
+{% elif counts.all %}
+<div class="empty"><p>Nothing here yet.</p><a class="btn btn-ghost" href="/">Show all books</a></div>
+{% else %}
+<section class="welcome">
+  <div class="welcome-shelf" aria-hidden="true">
+    {% for c in ['#7b2d26','#33658a','#3e5641','#9c6644','#5b3758','#264653','#8a5a44','#355070'] %}<span style="--c:{{ c }};--h:{{ [150,180,165,195,158,186,172,160][loop.index0] }}px"></span>{% endfor %}
+  </div>
+  <h2>Fill your shelf</h2>
+  <p>Upload your ebooks, or add books you have read or want to read. Every book you rate makes your recommendations better.</p>
+  <div class="welcome-actions">
+    <button class="btn btn-primary" type="button" data-open-upload>Upload ebooks</button>
+    <a class="btn btn-ghost" href="/for-you">Rate books you’ve read</a>
+  </div>
+</section>
+{{ m.row(starters, 'Popular to start with', '/discover') }}
+{% endif %}
+{% endblock %}

@@ -13,7 +13,7 @@ import psycopg
 
 from . import config
 from .datasets.download import sha256_file
-from .ingest.ebook import extract
+from .ingest.ebook import epub_cover, extract
 from .resolve import resolve
 
 
@@ -32,7 +32,8 @@ def storage_key(sha: str, media_type: str) -> str:
     return f"{sha[:2]}/{sha[2:4]}/{sha}.{media_type}"
 
 
-def upload(conn, user_id: int, path: str | Path, storage_dir: Path = config.STORAGE_DIR) -> dict:
+def upload(conn, user_id: int, path: str | Path, storage_dir: Path = config.STORAGE_DIR,
+           original_name: str | None = None) -> dict:
     """Store a file (deduplicated by content hash), identify it, add it to the user's library."""
     path = Path(path)
     md = extract(path)
@@ -52,10 +53,16 @@ def upload(conn, user_id: int, path: str | Path, storage_dir: Path = config.STOR
         if existing:
             return {"copy_id": existing["copy_id"], "duplicate": True, "metadata": asdict(md)}
         m = resolve(conn, md)
+        cover_key = None
+        if md.media_type == "epub" and (cover := epub_cover(path)):
+            cover_key = f"covers/{sha[:2]}/{sha}.{cover[1]}"
+            (storage_dir / cover_key).parent.mkdir(parents=True, exist_ok=True)
+            (storage_dir / cover_key).write_bytes(cover[0])
         copy_id = conn.execute("""
-            INSERT INTO library.copy (owner_id, sha256, edition_id, original_filename, match_method, match_confidence)
-            VALUES (%s, %s, %s, %s, %s, %s) RETURNING copy_id""",
-            (user_id, sha, m.edition_id, path.name, m.method, m.confidence)).fetchone()["copy_id"]
+            INSERT INTO library.copy (owner_id, sha256, edition_id, original_filename, match_method, match_confidence,
+                                      cover_key)
+            VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING copy_id""",
+            (user_id, sha, m.edition_id, original_name or path.name, m.method, m.confidence, cover_key)).fetchone()["copy_id"]
         # background enrichment + embedding refresh for the (possibly new) work
         for kind in ("enrich_openlibrary", "build_document"):
             conn.execute("""INSERT INTO meta.job (kind, payload) VALUES (%s, jsonb_build_object('work_id', %s::bigint))

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}My Shelf{% endblock %} · Shelf</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/reader.css?v={{ asset_v }}">
+</head>
+<body>
+<header class="app-top">
+  <a class="logo" href="/"><span class="logo-mark" aria-hidden="true"><i></i><i></i><i></i></span>Shelf</a>
+  <nav class="app-nav">
+    <a href="/" class="{{ 'on' if nav == 'shelf' }}">My Shelf <span class="count">{{ counts.all }}</span></a>
+    <a href="/discover" class="{{ 'on' if nav == 'discover' }}">Discover</a>
+    <a href="/for-you" class="{{ 'on' if nav == 'foryou' }}">For You</a>
+    <a href="/insights" class="{{ 'on' if nav == 'insights' }}">Insights</a>
+  </nav>
+  <form class="app-search" action="/discover" method="get" role="search">
+    <input name="q" type="search" placeholder="Search books or authors" value="{{ q if q is defined else '' }}" aria-label="Search books or authors">
+  </form>
+  <button class="btn btn-primary" type="button" data-open-upload>Upload ebooks</button>
+  {% if auth_enabled() %}
+  <form method="post" action="/logout" class="app-logout"><button class="btn-link" type="submit">Log out</button></form>
+  {% endif %}
+</header>
+
+<main class="app-main">
+{% block content %}{% endblock %}
+</main>
+
+<footer class="app-foot">
+  Book data: <a href="https://mengtingwan.github.io/data/goodreads" rel="noopener">UCSD Goodreads dataset</a> and <a href="https://openlibrary.org" rel="noopener">Open Library</a> covers ·
+  <a href="/console">Data console</a>
+</footer>
+
+<dialog id="upload-dialog" class="upload-dialog">
+  <form method="dialog" class="upload-head">
+    <h2>Add ebooks to your shelf</h2>
+    <button class="btn-icon" value="close" aria-label="Close">×</button>
+  </form>
+  <label class="dropzone" data-dropzone>
+    <input type="file" multiple accept=".epub,.mobi,.azw3,.azw,.pdf" hidden data-file-input>
+    <span class="dz-icon" aria-hidden="true">⇪</span>
+    <strong>Drop EPUB, MOBI, AZW3 or PDF files here</strong>
+    <span class="muted">or click to choose files. Shelf finds the book and its cover automatically.</span>
+  </label>
+  <ul class="upload-list" data-upload-list></ul>
+  <div class="upload-actions" hidden data-upload-done>
+    <button class="btn btn-primary" type="button" onclick="location.reload()">See my shelf</button>
+  </div>
+</dialog>
+
+<div class="toast" role="status" aria-live="polite" data-toast></div>
+<script src="/static/reader.js?v={{ asset_v }}" defer></script>
+</body>
+</html>

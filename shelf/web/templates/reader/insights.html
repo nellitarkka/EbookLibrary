@@ -1,0 +1,122 @@
+{% extends "reader/base.html" %}
+{% import "reader/_m.html" as m %}
+{% block title %}Insights{% endblock %}
+
+{% macro hbars(rows, max, label_key, value_key, unit='', fmt='{:g}') -%}
+<div class="hbars">
+  {% for r in rows %}{% set v = r[value_key] %}
+  <div class="hbar" tabindex="0" data-tip="{{ r[label_key] }}: {{ fmt.format(v) }}{{ unit }}">
+    <span class="hbar-label">{{ r[label_key] }}</span>
+    <span class="hbar-track"><span class="hbar-fill" style="width:{{ (100 * v / max) if max else 0 }}%"></span><span class="hbar-value">{{ fmt.format(v) }}</span></span>
+  </div>
+  {% endfor %}
+</div>
+<details class="table-view"><summary>Show as table</summary>
+  <table><tbody>{% for r in rows %}<tr><th scope="row">{{ r[label_key] }}</th><td>{{ fmt.format(r[value_key]) }}{{ unit }}</td></tr>{% endfor %}</tbody></table>
+</details>
+{%- endmacro %}
+
+{% block content %}
+{% set t = s.t %}
+<section class="page-head">
+  <div>
+    <h1>Insights</h1>
+    <p class="lead">What your shelf says about you as a reader.</p>
+  </div>
+</section>
+
+{% if not t.read and not t.reading %}
+<div class="empty">
+  <p>Mark books as <strong>read</strong> or <strong>reading</strong> and rate them; your reading stats and taste profile will appear here.</p>
+  <a class="btn btn-primary" href="/for-you">Rate books you’ve read</a>
+</div>
+{% else %}
+
+<div class="tiles">
+  <div class="tile"><span class="tile-label">Books read</span><span class="tile-value">{{ t.read }}</span></div>
+  <div class="tile"><span class="tile-label">Pages read</span><span class="tile-value">{{ '{:,}'.format(t.pages) }}</span></div>
+  <div class="tile"><span class="tile-label">Your average rating</span><span class="tile-value">{% if t.avg_rating %}{{ '%.1f' % t.avg_rating }} <small>★</small>{% else %}–{% endif %}</span></div>
+  <div class="tile"><span class="tile-label">Reading now</span><span class="tile-value">{{ t.reading }}</span></div>
+  <div class="tile"><span class="tile-label">Want to read</span><span class="tile-value">{{ t.want }}</span></div>
+</div>
+
+{% if t.vs_community is not none %}
+<p class="taste-line">
+  {% set d = t.vs_community|float %}
+  {% if d > 0.15 %}You’re a <strong>generous</strong> reader: you rate books {{ '%.1f' % d }} stars higher than other readers on average.
+  {% elif d < -0.15 %}You’re a <strong>tough critic</strong>: you rate books {{ '%.1f' % -d }} stars lower than other readers on average.
+  {% else %}Your ratings are <strong>right in line</strong> with other readers’ on average.{% endif %}
+  {% if t.avg_days %} You take about <strong>{{ t.avg_days|int }} days</strong> to finish a book.{% endif %}
+</p>
+{% endif %}
+
+<div class="charts">
+  <section class="chart-card chart-wide">
+    <h2>Books finished, last 12 months</h2>
+    <div class="cols" role="img" aria-label="Books finished per month">
+      <div class="cols-grid" aria-hidden="true"><span></span><span></span><span></span></div>
+      {% for mo in s.months %}
+      <div class="col" tabindex="0" data-tip="{{ mo.full_label }}: {{ mo.n }} book{{ 's' if mo.n != 1 }}">
+        <span class="col-bar-wrap">{% if mo.n %}<span class="col-value">{{ mo.n }}</span>{% endif %}<span class="col-bar" style="height:{{ 100 * mo.n / s.max_month }}%"></span></span>
+        <span class="col-label">{{ mo.label }}</span>
+      </div>
+      {% endfor %}
+    </div>
+    <details class="table-view"><summary>Show as table</summary>
+      <table><tbody>{% for mo in s.months %}<tr><th scope="row">{{ mo.full_label }}</th><td>{{ mo.n }}</td></tr>{% endfor %}</tbody></table>
+    </details>
+  </section>
+
+  <section class="chart-card">
+    <h2>How you rate</h2>
+    {% set rr = [] %}{% for r in s.ratings %}{% set _ = rr.append({'label': '★' * r.stars, 'n': r.n}) %}{% endfor %}
+    {{ hbars(rr, s.max_rating, 'label', 'n', ' books') }}
+  </section>
+
+  {% if s.themes %}
+  <section class="chart-card">
+    <h2>Your favourite themes</h2>
+    <p class="chart-note">Tags of books you read, weighted by how much you liked them.</p>
+    {% set th = [] %}{% for name, v in s.themes %}{% set _ = th.append({'label': name.replace('-', ' '), 'v': v}) %}{% endfor %}
+    {{ hbars(th, s.max_theme, 'label', 'v', ' points', '{:.1f}') }}
+  </section>
+  {% endif %}
+
+  {% if s.authors %}
+  <section class="chart-card">
+    <h2>Most-read authors</h2>
+    <ol class="author-list">
+      {% for a in s.authors %}
+      <li><a href="/discover?q={{ a.name|urlencode }}">{{ a.name }}</a><span>{{ a.n }} book{{ 's' if a.n != 1 }}{% if a.avg %} · ★ {{ a.avg }}{% endif %}</span></li>
+      {% endfor %}
+    </ol>
+  </section>
+  {% endif %}
+
+  {% if s.decades|length > 1 %}
+  <section class="chart-card">
+    <h2>When your books were written</h2>
+    {{ hbars(s.decades, s.max_decade, 'label', 'n', ' books') }}
+  </section>
+  {% endif %}
+</div>
+
+{% if s.opinions %}
+<section class="row-section">
+  <div class="row-head"><h2>Your unpopular opinions</h2></div>
+  <div class="opinions">
+    {% for o in s.opinions if o.book %}
+    <a class="opinion" href="/book/{{ o.work_id }}">
+      {{ m.cover(o.book, 'sm', link=False) }}
+      <span><strong>{{ o.book.title }}</strong>
+      You: {{ '★' * o.rating }} · Others: ★ {{ '%.1f' % o.avg_rating }}
+      <em>{{ 'You loved it more than most' if o.diff > 0 else 'Most readers liked it more than you' }}</em></span>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{{ m.row(s.gems, 'Hidden gems you loved') }}
+{% endif %}
+{% endblock %}

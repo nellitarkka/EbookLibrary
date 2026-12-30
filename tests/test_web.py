@@ -44,7 +44,7 @@ def hobbit_id(conn) -> int:
                            AND id_type = 'goodreads_work' AND value = %s""", (HOBBIT_GR_WORK,)).fetchone()["entity_id"]
 
 
-@pytest.mark.parametrize("path", ["/", "/datasets", "/datasets?entity=book&genre=poetry", "/datasets/gr_books_poetry",
+@pytest.mark.parametrize("path", ["/console", "/datasets", "/datasets?entity=book&genre=poetry", "/datasets/gr_books_poetry",
                                   "/batches", "/batches?status=failed", "/sources", "/works", "/works?q=hobit",
                                   "/works?issue=no_description", "/conflicts", "/quality", "/jobs", "/users",
                                   "/users/reader_one"])

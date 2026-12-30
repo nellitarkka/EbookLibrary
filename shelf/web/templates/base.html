@@ -8,7 +8,7 @@
 </head>
 <body>
 <header class="top">
-  <a class="brand" href="/">Shelf <span>data console</span></a>
+  <a class="brand" href="/console">Shelf <span>data console</span></a>
   <nav>
     <span class="group">Data</span>
     <a href="/datasets">Datasets</a>
@@ -21,11 +21,14 @@
     <a href="/jobs">Jobs</a>
     <span class="group">Library</span>
     <a href="/users">Users</a>
+    <span class="group">App</span>
+    <a href="/">My shelf</a>
   </nav>
+  {% if auth_enabled() %}<form class="logout" method="post" action="/logout"><button type="submit">Log out</button></form>{% endif %}
 </header>
 <main>
 {% block content %}{% endblock %}
 </main>
-<footer>Local console without authentication. Library pages show personal data: keep it on 127.0.0.1.</footer>
+<footer>{% if auth_enabled() %}Admin console. Library pages show personal data.{% else %}Local console without a login (SHELF_ADMIN_PASSWORD not set): keep it on 127.0.0.1.{% endif %}</footer>
 </body>
 </html>

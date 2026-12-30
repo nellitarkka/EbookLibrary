@@ -70,3 +70,12 @@ svg.spark polyline { fill: none; stroke: var(--accent); stroke-width: 1.5; }
 dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: 0.3rem 1rem; margin: 0; }
 dl.kv dt { color: var(--muted); }
 dl.kv dd { margin: 0; }
+
+.login { max-width: 360px; margin: 12vh auto; }
+.login form { display: flex; flex-direction: column; gap: 0.6rem; padding: 1.6rem; }
+.login input { font: inherit; padding: 0.5rem 0.6rem; border: 1px solid var(--line); border-radius: 6px; }
+.login button { font: inherit; padding: 0.55rem; border: 0; border-radius: 6px; background: var(--accent);
+                color: #fff; cursor: pointer; margin-top: 0.4rem; }
+.login-error { color: var(--bad); margin: 0; }
+.logout { margin-left: auto; }
+.logout button { font: inherit; background: none; border: 0; color: var(--accent); cursor: pointer; padding: 0; }

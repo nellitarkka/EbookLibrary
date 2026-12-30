@@ -5,3 +5,6 @@ data/raw/
 data/cache/
 storage/
 .venv/
+.env
+data/sample/
+data/subset/

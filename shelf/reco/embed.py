@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import hashlib
 import math
+import os
 import re
+from functools import lru_cache
 from typing import Protocol
 
 
@@ -39,16 +41,45 @@ class HashingEmbedder:
         return out
 
 
+class FastEmbedder:
+    """Semantic sentence embeddings (BAAI/bge-small-en-v1.5, ONNX on CPU via fastembed)."""
+    model_id, dimensions = "bge-small-384", 384
+    model_name = "BAAI/bge-small-en-v1.5"
+
+    def __init__(self):
+        from fastembed import TextEmbedding  # optional dependency: pip install shelf[ml]
+        self._model = TextEmbedding(self.model_name, cache_dir=os.environ.get("SHELF_MODEL_CACHE"))
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        return [v.tolist() for v in self._model.embed(texts, batch_size=64)]
+
+
+DEFAULT_MODEL = os.environ.get("SHELF_EMBED_MODEL", "bge-small-384")
+
+
+@lru_cache(maxsize=None)
+def get_embedder(model_id: str = DEFAULT_MODEL) -> Embedder:
+    """The configured embedder; falls back to the hashing baseline if fastembed is missing."""
+    if model_id == FastEmbedder.model_id:
+        try:
+            return FastEmbedder()
+        except ImportError:
+            pass
+    return HashingEmbedder()
+
+
 def vec(v: list[float]) -> str:
     return "[" + ",".join(f"{x:.6f}" for x in v) + "]"
 
 
-def embed_stale(conn, embedder: Embedder, batch: int = 256) -> int:
+def embed_stale(conn, embedder: Embedder, batch: int = 256, work_ids: list[int] | None = None) -> int:
+    """Embed documents that are new or changed; only `work_ids` if given."""
     n = 0
     while True:
         rows = conn.execute("""SELECT d.work_id, d.document, d.doc_sha256 FROM reco.v_stale_embedding s
                                JOIN reco.work_document d USING (work_id)
-                               WHERE s.model_id = %s LIMIT %s""", (embedder.model_id, batch)).fetchall()
+                               WHERE s.model_id = %s AND (%s::bigint[] IS NULL OR s.work_id = ANY(%s::bigint[]))
+                               LIMIT %s""", (embedder.model_id, work_ids, work_ids, batch)).fetchall()
         if not rows:
             return n
         vecs = embedder.embed([r["document"] for r in rows])

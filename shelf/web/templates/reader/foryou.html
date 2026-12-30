@@ -1,0 +1,55 @@
+{% extends "reader/base.html" %}
+{% import "reader/_m.html" as m %}
+{% block title %}For You{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <h1>For You</h1>
+    <p class="lead">{% if recs %}Picked from your shelf: what you rate highly pulls recommendations closer, low ratings push them away.{% else %}Rate a few books you’ve read and Shelf will learn your taste.{% endif %}</p>
+  </div>
+  {% if recs %}<a class="btn btn-ghost" href="/for-you">Refresh</a>{% endif %}
+</section>
+
+{{ m.row(series, 'Continue your series') }}
+
+{% if recs %}
+<div class="rec-grid">
+  {% for b in recs %}{% set r = info[b.work_id] %}
+  <article class="rec" data-card data-work="{{ b.work_id }}">
+    {{ m.cover(b, 'lg') }}
+    <div class="rec-body">
+      <a class="card-title" href="/book/{{ b.work_id }}">{{ b.title }}</a>
+      {% if b.authors %}<div class="card-author">{{ b.authors.split(',')[0] }}</div>{% endif %}
+      {% if r.because_title %}
+      <p class="reason">Because you liked <a href="/book/{{ r.because_id }}">{{ r.because_title }}</a>{% if r.linked %}, and its readers loved this too{% endif %}</p>
+      {% endif %}
+      {% if r.themes %}<div class="chips chips-sm">{% for t in r.themes %}<span class="chip">{{ t.replace('-', ' ') }}</span>{% endfor %}</div>{% endif %}
+      <div class="rec-actions">
+        <button class="btn btn-ghost btn-sm" type="button" data-quick-status="want_to_read" data-work="{{ b.work_id }}">+ Want to read</button>
+        <button class="btn-link" type="button" data-quick-status="read" data-work="{{ b.work_id }}">Already read</button>
+        <button class="btn-icon" type="button" data-dismiss="{{ b.work_id }}" aria-label="Not interested" title="Not interested">×</button>
+      </div>
+      {{ m.community(b) }}
+    </div>
+  </article>
+  {% endfor %}
+</div>
+{% else %}
+<section class="onboard">
+  <div class="onboard-progress"><span data-rated-count>0</span> rated · rate 3 or more, then <a href="/for-you">see your picks →</a></div>
+  <div class="grid">
+    {% for b in onboarding %}
+    <article class="card" data-card data-work="{{ b.work_id }}">
+      {{ m.cover(b) }}
+      <div class="card-body">
+        <a class="card-title" href="/book/{{ b.work_id }}">{{ b.title }}</a>
+        {% if b.authors %}<div class="card-author">{{ b.authors.split(',')[0] }}</div>{% endif %}
+        {{ m.stars(b, 'stars-sm') }}
+        <button class="btn-link" type="button" data-quick-status="want_to_read" data-work="{{ b.work_id }}">Want to read</button>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}

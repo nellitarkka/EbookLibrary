@@ -1,0 +1,66 @@
+{% extends "reader/base.html" %}
+{% import "reader/_m.html" as m %}
+{% block title %}{{ b.title }}{% endblock %}
+{% block content %}
+<article class="book" data-book data-work="{{ b.work_id }}">
+  <div class="book-cover">{{ m.cover(b, 'xl', link=False) }}</div>
+  <div class="book-info">
+    {% if b.series %}<div class="book-series">{{ b.series }}</div>{% endif %}
+    <h1>{{ b.title }}</h1>
+    {% if b.authors %}<p class="book-by">by {% for a in b.authors.split(', ') %}<a href="/discover?q={{ a|urlencode }}">{{ a }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+    <p class="book-meta">
+      {% if b.year %}<span>{{ b.year }}</span>{% endif %}
+      {% if b.num_pages %}<span>{{ b.num_pages }} pages</span>{% endif %}
+      {% if b.avg_rating %}<span>★ {{ '%.2f' % b.avg_rating }} · {{ '{:,}'.format(b.ratings_count) }} ratings on Goodreads</span>{% endif %}
+    </p>
+
+    <div class="book-actions">
+      <div class="segmented" role="group" aria-label="Reading status" data-status-group data-work="{{ b.work_id }}">
+        {% for key, label in [('want_to_read', 'Want to read'), ('reading', 'Reading'), ('read', 'Read')] %}
+        <button type="button" data-status="{{ key }}" class="{{ 'on' if b.status == key }}" aria-pressed="{{ 'true' if b.status == key else 'false' }}">{{ label }}</button>
+        {% endfor %}
+      </div>
+      <button type="button" class="btn-link" data-status-remove data-work="{{ b.work_id }}" {% if not b.status %}hidden{% endif %}>Remove from shelf</button>
+    </div>
+
+    <div class="book-rating">
+      <span class="label">Your rating</span>
+      {{ m.stars(b, 'stars-lg') }}
+      <label class="finished" {% if b.status != 'read' %}hidden{% endif %} data-finished-wrap>
+        Finished <input type="date" value="{{ b.finished_on or '' }}" max="{{ today() }}" data-finished data-work="{{ b.work_id }}">
+      </label>
+    </div>
+
+    {% if tags %}
+    <div class="chips">{% for t in tags %}<a class="chip" href="/discover?tag={{ t|urlencode }}">{{ t.replace('-', ' ') }}</a>{% endfor %}</div>
+    {% endif %}
+
+    {% if b.description %}
+    <div class="book-desc" data-clamp>
+      {% for para in b.description.split('\n') if para.strip() %}<p>{{ para }}</p>{% endfor %}
+    </div>
+    <button class="btn-link" type="button" data-clamp-toggle hidden>Read more</button>
+    {% endif %}
+
+    {% if copies %}
+    <section class="files">
+      <h2>Your files</h2>
+      <ul>
+        {% for c in copies %}
+        <li data-copy="{{ c.copy_id }}">
+          <span class="file-kind">{{ c.media_type|upper }}</span>
+          <span class="file-name">{{ c.original_filename }}</span>
+          <span class="muted">{{ '%.1f' % (c.size_bytes / 1048576) }} MB</span>
+          <a class="btn btn-ghost btn-sm" href="/media/file/{{ c.copy_id }}">Download</a>
+          <button class="btn-link danger" type="button" data-delete-copy="{{ c.copy_id }}">Remove file</button>
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+  </div>
+</article>
+
+{% if series_books|length > 1 %}{{ m.row(series_books, series_title) }}{% endif %}
+{{ m.row(similar, 'More like this') }}
+{% endblock %}
