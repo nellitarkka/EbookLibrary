@@ -77,3 +77,12 @@ def test_json_endpoints_take_a_body():
         op = paths[path][method]
         assert "requestBody" in op, path
         assert not any(p["in"] == "query" for p in op.get("parameters", [])), path
+
+
+def test_reason_verb_only_calls_high_ratings_liked():
+    from shelf.reco.recommend import reason_verb
+    assert reason_verb("read", 5) == "you liked"
+    assert reason_verb("read", 3) == "you read"
+    assert reason_verb("reading", None) == "you\u2019re reading"
+    assert reason_verb("want_to_read", None) == "you want to read"
+    assert reason_verb(None, None) == "you own"

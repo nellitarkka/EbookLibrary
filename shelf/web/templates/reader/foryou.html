@@ -5,7 +5,7 @@
 <section class="page-head">
   <div>
     <h1>For You</h1>
-    <p class="lead">{% if recs %}Picked from your shelf: what you rate highly pulls recommendations closer, low ratings push them away.{% else %}Rate a few books you’ve read and Shelf will learn your taste.{% endif %}</p>
+    <p class="lead">{% if recs %}Picked from your shelf: what you rate highly pulls recommendations closer, low ratings push them away.{% else %}Rate a few books you’ve read and Kindred will learn your taste.{% endif %}</p>
   </div>
   {% if recs %}<a class="btn btn-ghost" href="/for-you">Refresh</a>{% endif %}
 </section>
@@ -21,7 +21,7 @@
       <a class="card-title" href="/book/{{ b.work_id }}">{{ b.title }}</a>
       {% if b.authors %}<div class="card-author">{{ b.authors.split(',')[0] }}</div>{% endif %}
       {% if r.because_title %}
-      <p class="reason">Because you liked <a href="/book/{{ r.because_id }}">{{ r.because_title }}</a>{% if r.linked %}, and its readers loved this too{% endif %}</p>
+      <p class="reason">Because {{ r.because_verb or 'you liked' }} <a href="/book/{{ r.because_id }}">{{ r.because_title }}</a>{% if r.linked %}, and its readers loved this too{% endif %}</p>
       {% endif %}
       {% if r.themes %}<div class="chips chips-sm">{% for t in r.themes %}<span class="chip">{{ t.replace('-', ' ') }}</span>{% endfor %}</div>{% endif %}
       <div class="rec-actions">

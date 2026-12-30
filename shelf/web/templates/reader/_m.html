@@ -16,7 +16,7 @@
 
 {% macro community(b) -%}
 {%- if b.avg_rating -%}
-<span class="community" title="Average of {{ '{:,}'.format(b.ratings_count) }} Goodreads ratings">★ {{ '%.2f' % b.avg_rating }}</span>
+<span class="community" title="Average of {{ '{:,}'.format(b.ratings_count or 0) }} {{ 'Open Library' if b.rating_source == 'openlibrary' else 'Goodreads' }} ratings">★ {{ '%.2f' % b.avg_rating }}</span>
 {%- endif -%}
 {%- endmacro %}
 

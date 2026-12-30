@@ -11,8 +11,18 @@
     <p class="book-meta">
       {% if b.year %}<span>{{ b.year }}</span>{% endif %}
       {% if b.num_pages %}<span>{{ b.num_pages }} pages</span>{% endif %}
-      {% if b.avg_rating %}<span>★ {{ '%.2f' % b.avg_rating }} · {{ '{:,}'.format(b.ratings_count) }} ratings on Goodreads</span>{% endif %}
+      {% if b.avg_rating %}<span>★ {{ '%.2f' % b.avg_rating }} · {{ '{:,}'.format(b.ratings_count or 0) }} ratings on {{ 'Open Library' if b.rating_source == 'openlibrary' else 'Goodreads' }}</span>{% endif %}
     </p>
+    {% set visible_lists = on_lists|rejectattr('hidden')|list %}
+    {% set on_booktok = visible_lists|selectattr('list_id', 'equalto', 'booktok')|list %}
+    <div class="list-badges">
+      {% for l in visible_lists %}
+      <a class="list-badge list-{{ l.kind }}" href="/trending{% if l.kind == 'bestseller' %}?nyt={{ l.list_id }}#bestsellers{% elif l.kind == 'booktok' %}#booktok{% elif l.list_id == 'hardcover_trending' %}#hardcover{% else %}?period={{ l.list_id.rsplit('_', 1)[1] }}#trending{% endif %}">
+        {% if l.kind == 'booktok' %}BookTok favourite{% elif l.kind == 'trending' %}#{{ l.rank }} · {{ l.name }}{% else %}#{{ l.rank }} · NYT {{ l.name }}{% if l.weeks_on_list %} · {{ l.weeks_on_list }} wk{% endif %}{% endif %}
+      </a>
+      {% endfor %}
+      <button type="button" class="btn-link small" data-booktok-toggle data-work="{{ b.work_id }}" data-on="{{ '1' if on_booktok else '0' }}">{{ 'Remove from BookTok list' if on_booktok else '+ Add to BookTok list' }}</button>
+    </div>
 
     <div class="book-actions">
       <div class="segmented" role="group" aria-label="Reading status" data-status-group data-work="{{ b.work_id }}">

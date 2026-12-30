@@ -1,0 +1,121 @@
+{% extends "reader/base.html" %}
+{% import "reader/_m.html" as m %}
+{% block title %}Trending{% endblock %}
+
+{% macro rank_card(b, rank=None, note=None, booktok=False) -%}
+<article class="card" data-card data-work="{{ b.work_id }}">
+  <div class="rank-wrap">
+    {{ m.cover(b) }}
+    {% if rank %}<span class="rank-badge" aria-label="Number {{ rank }}">{{ rank }}</span>{% endif %}
+    {% if booktok %}<button class="card-x" type="button" data-booktok-remove="{{ b.work_id }}" title="Remove from BookTok list" aria-label="Remove {{ b.title }} from BookTok list">×</button>{% endif %}
+  </div>
+  <div class="card-body">
+    <a class="card-title" href="/book/{{ b.work_id }}">{{ b.title }}</a>
+    {% if b.authors %}<div class="card-author">{{ b.authors.split(',')[0] }}</div>{% endif %}
+    <div class="card-meta">
+      {% if b.status %}<span class="badge badge-{{ b.status }}">{{ m.status_label(b.status) }}</span>{% else %}{{ m.community(b) }}{% endif %}
+      {% if note %}<span class="muted small">{{ note }}</span>{% endif %}
+    </div>
+    {% if not b.status %}
+    <button class="btn btn-ghost btn-sm" type="button" data-quick-status="want_to_read" data-work="{{ b.work_id }}">+ Want to read</button>
+    {% endif %}
+  </div>
+</article>
+{%- endmacro %}
+
+{% block content %}
+<section class="page-head">
+  <div>
+    <h1>Trending</h1>
+    <p class="lead">What readers are picking up right now{% if hc_books %}, what’s popular on Hardcover{% endif %}, and BookTok favourites{% if nyt_enabled %} and the bestseller lists{% endif %}.</p>
+  </div>
+  {% if refreshing %}<span class="pill-note" role="status">Updating lists in the background…</span>{% endif %}
+</section>
+
+<nav class="jump" aria-label="Sections">
+  {% if picks %}<a href="#for-you">For you</a>{% endif %}
+  <a href="#trending">Trending now</a>
+  {% if hc_books %}<a href="#hardcover">Hardcover</a>{% endif %}
+  <a href="#booktok">BookTok</a>
+  {% if nyt_enabled or nyt_lists %}<a href="#bestsellers">Bestsellers</a>{% endif %}
+</nav>
+
+{% if picks %}
+<section class="row-section" id="for-you">
+  <div class="row-head"><h2>From the charts, picked for you</h2><span class="muted small">Trending, BookTok and bestseller books closest to your taste</span></div>
+  <div class="rec-grid">
+    {% for b in picks[:6] %}{% set r = pick_info[b.work_id] %}
+    <article class="rec" data-card data-work="{{ b.work_id }}">
+      {{ m.cover(b, 'lg') }}
+      <div class="rec-body">
+        <a class="card-title" href="/book/{{ b.work_id }}">{{ b.title }}</a>
+        {% if b.authors %}<div class="card-author">{{ b.authors.split(',')[0] }}</div>{% endif %}
+        {% if r.because_title %}<p class="reason">Because {{ r.because_verb or 'you liked' }} <a href="/book/{{ r.because_id }}">{{ r.because_title }}</a></p>{% endif %}
+        {% if r.themes %}<div class="chips chips-sm">{% for t in r.themes %}<span class="chip">{{ t.replace('-', ' ') }}</span>{% endfor %}</div>{% endif %}
+        <div class="rec-actions">
+          <button class="btn btn-ghost btn-sm" type="button" data-quick-status="want_to_read" data-work="{{ b.work_id }}">+ Want to read</button>
+          <button class="btn-link" type="button" data-quick-status="read" data-work="{{ b.work_id }}">Already read</button>
+          <button class="btn-icon" type="button" data-dismiss="{{ b.work_id }}" aria-label="Not interested" title="Not interested">×</button>
+        </div>
+        {{ m.community(b) }}
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section class="row-section" id="trending">
+  <div class="row-head">
+    <h2>Trending now</h2>
+    <div class="view-toggle" role="group" aria-label="Period">
+      {% for key, label in periods %}<a href="/trending?period={{ key }}#trending" class="{{ 'on' if period == key }}">{{ {'daily': 'Today', 'weekly': 'This week', 'monthly': 'This month'}[key] }}</a>{% endfor %}
+    </div>
+  </div>
+  <p class="muted small section-note">Most-read books on Open Library {{ {'daily': 'today', 'weekly': 'this week', 'monthly': 'this month'}[period] }}{% if meta.get('ol_trending_' ~ period) and meta['ol_trending_' ~ period].refreshed_at %} · updated {{ meta['ol_trending_' ~ period].refreshed_at.strftime('%d %b, %H:%M') }} UTC{% endif %}</p>
+  {% if trend_books %}
+  <div class="grid">{% for b in trend_books %}{{ rank_card(b, trend_info[b.work_id].rank) }}{% endfor %}</div>
+  {% else %}
+  <div class="empty"><p>The trending list is being fetched. Reload in a minute.</p></div>
+  {% endif %}
+</section>
+
+{% if hc_books %}
+<section class="row-section" id="hardcover">
+  <div class="row-head"><h2>Popular on Hardcover</h2>
+    {% if meta.get('hardcover_trending') and meta['hardcover_trending'].refreshed_at %}<span class="muted small">Last 30 days · updated {{ meta['hardcover_trending'].refreshed_at.strftime('%d %b') }}</span>{% endif %}</div>
+  <p class="muted small section-note">The books readers on <a href="https://hardcover.app" rel="noopener">Hardcover</a> have been adding most this month: newer releases and what’s buzzing with keen readers.</p>
+  <div class="grid">{% for b in hc_books %}{{ rank_card(b, hc_info[b.work_id].rank) }}{% endfor %}</div>
+</section>
+{% endif %}
+
+<section class="row-section" id="booktok">
+  <div class="row-head"><h2>BookTok favourites</h2><span class="muted small">{{ tok_books|length }} books</span></div>
+  <p class="muted small section-note">A hand-picked list of books that went viral on BookTok: TikTok doesn’t publish book data, so this isn’t measured. Remove books with ×, or add one from any book’s page.</p>
+  {% if tok_books %}
+  <div class="grid">{% for b in tok_books %}{{ rank_card(b, booktok=True, note='Added by you' if tok_info[b.work_id].added_by == 'user' else None) }}{% endfor %}</div>
+  {% else %}
+  <div class="empty"><p>The BookTok list is being set up. Reload in a minute.</p></div>
+  {% endif %}
+</section>
+
+{% if nyt_enabled or nyt_lists %}
+<section class="row-section" id="bestsellers">
+  <div class="row-head"><h2>New York Times bestsellers</h2>
+    {% if nyt_sel and nyt_sel.published_on %}<span class="muted small">Week of {{ nyt_sel.published_on.strftime('%d %B %Y') }}</span>{% endif %}</div>
+  {% if nyt_lists %}
+  <div class="chips chips-scroll">
+    {% for l in nyt_lists %}<a class="chip {{ 'on' if nyt_sel and l.list_id == nyt_sel.list_id }}" href="/trending?period={{ period }}&nyt={{ l.list_id }}#bestsellers">{{ l.name }}</a>{% endfor %}
+  </div>
+  <div class="grid">
+    {% for b in nyt_books %}{% set e = nyt_info[b.work_id] %}
+    {{ rank_card(b, e.rank, ('%d week%s on the list' % (e.weeks_on_list, '' if e.weeks_on_list == 1 else 's')) if e.weeks_on_list else 'New this week') }}
+    {% endfor %}
+  </div>
+  <p class="nyt-credit"><a href="https://developer.nytimes.com" rel="noopener">Data provided by The New York Times</a></p>
+  {% elif nyt_enabled %}
+  <div class="empty"><p>The bestseller lists are being fetched. Reload in a minute.</p></div>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

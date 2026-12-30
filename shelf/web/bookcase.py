@@ -43,7 +43,7 @@ SIZES = {"s": 0.72, "m": 1.0, "l": 1.35}
 BOOK_MODES = ["spine", "cover", "lean"]
 
 DEFAULT_STYLE = {"wood": "walnut", "back": "wood", "backColor": "#3b2416", "top": "classic", "lights": "none",
-                 "width": "L", "wall": "#efe6d6", "wallpaper": "plain", "floor": "oak", "autoAdd": True}
+                 "width": "L", "wall": "#e9e1f0", "wallpaper": "plain", "floor": "oak", "autoAdd": True}
 PADDING = 52   # bookcase side panels + inner padding
 
 

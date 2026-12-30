@@ -7,10 +7,15 @@ a card from their own editions.
 from __future__ import annotations
 
 CARD_SQL = """
-INSERT INTO catalog.work_card (work_id, cover_url, isbn13, num_pages, avg_rating, ratings_count, popularity)
+INSERT INTO catalog.work_card (work_id, cover_url, isbn13, num_pages, avg_rating, ratings_count, popularity, rating_source)
 SELECT w.work_id,
        best.cover_url, isbn.value, best.num_pages,
-       gw.avg_rating, gw.ratings_count, ln(1 + coalesce(gw.ratings_count, 0))
+       coalesce(gw.avg_rating, ol.avg_rating), coalesce(gw.ratings_count, ol.ratings_count),
+       -- Open Library has far fewer users than Goodreads: its reader count is scaled up so
+       -- new books rank sensibly next to the 2017 Goodreads numbers (an approximation).
+       ln(1 + greatest(coalesce(gw.ratings_count, 0), coalesce(ol.readers_count, 0) * 25)),
+       CASE WHEN gw.ratings_count IS NOT NULL THEN 'goodreads_ucsd'
+            WHEN ol.avg_rating IS NOT NULL THEN 'openlibrary' END
 FROM catalog.work w
 -- edition with a cover, most pages known, first
 LEFT JOIN LATERAL (
@@ -31,11 +36,12 @@ LEFT JOIN LATERAL (
     FROM catalog.external_id x JOIN staging.gr_work s ON s.work_id = x.value::bigint
     WHERE x.entity_type = 'work' AND x.entity_id = w.work_id AND x.id_type = 'goodreads_work'
     LIMIT 1) gw ON true
+LEFT JOIN catalog.work_stat ol ON ol.work_id = w.work_id AND ol.source_id = 'openlibrary'
 {where}
 ON CONFLICT (work_id) DO UPDATE SET
     cover_url = EXCLUDED.cover_url, isbn13 = EXCLUDED.isbn13, num_pages = EXCLUDED.num_pages,
     avg_rating = EXCLUDED.avg_rating, ratings_count = EXCLUDED.ratings_count,
-    popularity = EXCLUDED.popularity, refreshed_at = now()
+    popularity = EXCLUDED.popularity, rating_source = EXCLUDED.rating_source, refreshed_at = now()
 """
 
 LINK_SQL = """

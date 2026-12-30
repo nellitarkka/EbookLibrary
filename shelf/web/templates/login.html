@@ -1,21 +1,22 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="bloom">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Log in · Shelf console</title>
-<link rel="stylesheet" href="/static/style.css">
+<title>Log in · Kindred</title>
+{% include "reader/_head.html" %}
+<link rel="stylesheet" href="/static/reader.css?v={{ asset_v }}">
 </head>
 <body>
-<main class="login">
-  <form class="panel" method="post" action="/login">
-    <h1>Shelf <span class="muted">console</span></h1>
-    <p class="muted small">Enter the admin password to continue.</p>
+<main class="login-page">
+  <form class="login-card" method="post" action="/login">
+    <div class="logo">{% include "reader/_brand.html" %}<span class="logo-word">kindred</span></div>
+    <p>Your library, your people. Enter your password to continue.</p>
     {% if error %}<p class="login-error">{{ error }}</p>{% endif %}
     <input type="hidden" name="next" value="{{ next }}">
     <label for="password">Password</label>
     <input id="password" name="password" type="password" autocomplete="current-password" autofocus required>
-    <button type="submit">Log in</button>
+    <button class="btn btn-primary" type="submit">Log in</button>
   </form>
 </main>
 </body>

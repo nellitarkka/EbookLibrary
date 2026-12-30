@@ -58,6 +58,9 @@ def main(argv: list[str] | None = None) -> int:
     up.add_argument("file", type=Path)
     sub.add_parser("embed")
     sub.add_parser("cards")
+    li = sub.add_parser("lists", help="refresh trending / BookTok / NYT bestseller lists")
+    li.add_argument("--force", action="store_true", help="refresh every list, not only stale ones")
+    li.add_argument("--only", nargs="*", help="ol_trending_daily ol_trending_weekly ol_trending_monthly booktok nyt")
     sub.add_parser("worker")
     web = sub.add_parser("web")
     web.add_argument("--host", default="127.0.0.1", help="keep local: the console has no login yet")
@@ -128,6 +131,11 @@ def main(argv: list[str] | None = None) -> int:
         elif a.cmd == "cards":
             from .reco import cards
             print(json.dumps(cards.refresh(conn)))
+        elif a.cmd == "lists":
+            import logging
+            from .ingest import lists
+            logging.basicConfig(level=logging.INFO, format="%(message)s")
+            print(json.dumps(lists.refresh(conn, only=a.only, force=a.force)))
         elif a.cmd == "embed":
             print("documents:", documents.build(conn))
             e = embed.get_embedder()

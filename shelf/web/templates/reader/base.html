@@ -1,21 +1,20 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="bloom">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}My Shelf{% endblock %} · Shelf</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<title>{% block title %}My Shelf{% endblock %} · Kindred</title>
+{% include "reader/_head.html" %}
 <link rel="stylesheet" href="/static/reader.css?v={{ asset_v }}">
 {% block head %}{% endblock %}
 </head>
 <body>
 <header class="app-top">
-  <a class="logo" href="/"><span class="logo-mark" aria-hidden="true"><i></i><i></i><i></i></span>Shelf</a>
+  <a class="logo" href="/" aria-label="Kindred home">{% include "reader/_brand.html" %}<span class="logo-word">kindred</span></a>
   <nav class="app-nav">
     <a href="/" class="{{ 'on' if nav == 'shelf' }}">My Shelf <span class="count">{{ counts.all }}</span></a>
     <a href="/discover" class="{{ 'on' if nav == 'discover' }}">Discover</a>
+    <a href="/trending" class="{{ 'on' if nav == 'trending' }}">Trending</a>
     <a href="/for-you" class="{{ 'on' if nav == 'foryou' }}">For You</a>
     <a href="/insights" class="{{ 'on' if nav == 'insights' }}">Insights</a>
   </nav>
@@ -23,6 +22,10 @@
     <input name="q" type="search" placeholder="Search books or authors" value="{{ q if q is defined else '' }}" aria-label="Search books or authors">
   </form>
   <button class="btn btn-primary" type="button" data-open-upload>Upload ebooks</button>
+  <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch between Dusk and Bloom" title="Switch between Dusk (dark) and Bloom (light)">
+    <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    <svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2.2M12 19.8V22M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2 12h2.2M19.8 12H22M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/></svg>
+  </button>
   {% if auth_enabled() %}
   <form method="post" action="/logout" class="app-logout"><button class="btn-link" type="submit">Log out</button></form>
   {% endif %}
@@ -33,7 +36,8 @@
 </main>
 
 <footer class="app-foot">
-  Book data: <a href="https://mengtingwan.github.io/data/goodreads" rel="noopener">UCSD Goodreads dataset</a> and <a href="https://openlibrary.org" rel="noopener">Open Library</a> covers ·
+  <strong>kindred</strong> · your library, your people ·
+  Book data: <a href="https://mengtingwan.github.io/data/goodreads" rel="noopener">UCSD Goodreads dataset</a> and <a href="https://openlibrary.org" rel="noopener">Open Library</a> (trending, covers, newer books) ·
   <a href="/console">Data console</a>
 </footer>
 
@@ -46,7 +50,7 @@
     <input type="file" multiple accept=".epub,.mobi,.azw3,.azw,.pdf" hidden data-file-input>
     <span class="dz-icon" aria-hidden="true">⇪</span>
     <strong>Drop EPUB, MOBI, AZW3 or PDF files here</strong>
-    <span class="muted">or click to choose files. Shelf finds the book and its cover automatically.</span>
+    <span class="muted">or click to choose files. Kindred finds the book and its cover automatically.</span>
   </label>
   <ul class="upload-list" data-upload-list></ul>
   <div class="upload-actions" hidden data-upload-done>

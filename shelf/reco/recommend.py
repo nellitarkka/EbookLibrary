@@ -127,11 +127,24 @@ def for_user(conn, user_id: int, k: int = 24, model_id: str = DEFAULT_MODEL) -> 
         picks.append(r)
         if len(picks) == k:
             break
-    _add_reasons(conn, picks, positive, model_id)
+    _add_reasons(conn, picks, positive, model_id, user_id)
     return picks
 
 
-def _add_reasons(conn, picks: list[dict], positive: list[int], model_id: str) -> None:
+def reason_verb(status: str | None, rating: int | None) -> str:
+    """How a reason refers to the user's book ("Because you liked X"): only 4-5 stars count as liked."""
+    if rating and rating >= 4:
+        return "you liked"
+    if status == "reading":
+        return "you’re reading"
+    if status == "want_to_read":
+        return "you want to read"
+    if status == "read" or rating:
+        return "you read"
+    return "you own"
+
+
+def _add_reasons(conn, picks: list[dict], positive: list[int], model_id: str, user_id: int | None = None) -> None:
     """Grounded "because": the shelved book each pick is closest to, and shared themes."""
     if not picks or not positive:
         return
@@ -150,11 +163,18 @@ def _add_reasons(conn, picks: list[dict], positive: list[int], model_id: str) ->
                                                      {"pos": positive, "ids": ids, "m": model_id})}
     themes = shared_themes(conn, [(p["work_id"], because[p["work_id"]]["because_id"])
                                   for p in picks if p["work_id"] in because])
+    entries = {}
+    if user_id is not None:
+        entries = {r["work_id"]: r for r in conn.execute(
+            "SELECT work_id, status, rating FROM library.reading_entry WHERE user_id = %s AND work_id = ANY(%s)",
+            (user_id, list({b["because_id"] for b in because.values()})))}
     for p in picks:
         b = because.get(p["work_id"])
         if b:
+            e = entries.get(b["because_id"]) or {}
             p.update(because_id=b["because_id"], because_title=b["because_title"], linked=b["linked"],
-                     themes=themes.get(p["work_id"], []))
+                     themes=themes.get(p["work_id"], []),
+                     because_verb=reason_verb(e.get("status"), e.get("rating")) if user_id is not None else "you liked")
 
 
 def top_tags(conn, work_ids: list[int], per_work: int = 12) -> dict[int, list[str]]:

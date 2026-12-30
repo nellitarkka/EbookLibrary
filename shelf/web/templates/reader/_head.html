@@ -1,0 +1,16 @@
+<link rel="icon" href="/static/kindred.svg" type="image/svg+xml">
+<meta name="theme-color" content="#15111f" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#fbf8ff" media="(prefers-color-scheme: light)">
+<script>
+  // Dusk or Bloom before first paint: a saved choice wins, otherwise follow the device.
+  (function () {
+    var t = null;
+    var q = new URLSearchParams(location.search).get("theme");   // ?theme=dusk|bloom, e.g. for a shared link
+    try { if (q === "dusk" || q === "bloom") localStorage.setItem("kindred-theme", q); t = localStorage.getItem("kindred-theme"); } catch (e) { t = q; }
+    if (t !== "dusk" && t !== "bloom") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dusk" : "bloom";
+    document.documentElement.setAttribute("data-theme", t);
+  })();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">

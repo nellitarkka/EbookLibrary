@@ -1,7 +1,15 @@
-// Shelf reader app: covers with fallbacks, ratings, statuses, uploads.
+// Kindred reader app: theme, covers with fallbacks, ratings, statuses, uploads.
 (() => {
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+
+  // ---------------------------------------------------------------- theme: Dusk (dark) / Bloom (light)
+  const themeBtn = $("[data-theme-toggle]");
+  if (themeBtn) themeBtn.addEventListener("click", () => {
+    const next = document.documentElement.dataset.theme === "dusk" ? "bloom" : "dusk";
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem("kindred-theme", next); } catch (e) {}
+  });
 
   // ---------------------------------------------------------------- toast
   let toastTimer;
@@ -110,6 +118,26 @@
       q.disabled = true;
       saveEntry(q.dataset.work, { status: q.dataset.quickStatus },
                 q.dataset.quickStatus === "read" ? "Marked as read, rate it on its page" : "Added to Want to read");
+      return;
+    }
+    const bt = ev.target.closest("[data-booktok-toggle]");
+    if (bt) {
+      const on = bt.dataset.on === "1";
+      fetch(`/api/lists/booktok/${bt.dataset.work}`, { method: on ? "DELETE" : "POST", credentials: "same-origin" })
+        .then(r => { if (!r.ok) throw new Error(); return r.json(); })
+        .then(() => {
+          bt.dataset.on = on ? "0" : "1";
+          bt.textContent = on ? "+ Add to BookTok list" : "Remove from BookTok list";
+          toast(on ? "Removed from your BookTok list" : "Added to your BookTok list");
+        }).catch(() => toast("Could not save, please try again"));
+      return;
+    }
+    const bx = ev.target.closest("[data-booktok-remove]");
+    if (bx) {
+      const card = bx.closest("[data-card]");
+      fetch(`/api/lists/booktok/${bx.dataset.booktokRemove}`, { method: "DELETE", credentials: "same-origin" })
+        .then(r => { if (!r.ok) throw new Error(); card.classList.add("gone"); setTimeout(() => card.remove(), 260); toast("Removed from the BookTok list"); })
+        .catch(() => toast("Could not save, please try again"));
       return;
     }
     const d = ev.target.closest("[data-dismiss]");

@@ -21,6 +21,8 @@ from ..ingest.ebook import UnsupportedFile
 from ..reco import cards, documents, recommend
 from ..reco.embed import embed_stale, get_embedder
 from . import bookcase as bc
+from .. import db
+from ..ingest import lists as booklists
 
 router = APIRouter()
 OWNER_HANDLE = os.environ.get("SHELF_OWNER_HANDLE", "reader")
@@ -77,7 +79,7 @@ SELECT w.work_id, w.title, w.first_published_year AS year, w.description,
             JOIN catalog.author a USING (author_id) WHERE wa.work_id = w.work_id AND wa.role = 'author'),
          (SELECT string_agg(a.name, ', ' ORDER BY wa.position) FROM catalog.work_author wa
             JOIN catalog.author a USING (author_id) WHERE wa.work_id = w.work_id)) AS authors,
-       k.cover_url, k.isbn13, k.num_pages, k.avg_rating, k.ratings_count,
+       k.cover_url, k.isbn13, k.num_pages, k.avg_rating, k.ratings_count, k.rating_source,
        re.status, re.rating, re.finished_on, re.started_on, re.updated_at AS entry_at,
        (SELECT c.copy_id FROM library.copy c JOIN catalog.edition e USING (edition_id)
          WHERE e.work_id = w.work_id AND c.owner_id = %(u)s AND c.cover_key IS NOT NULL
@@ -174,6 +176,47 @@ def theme_tags(conn, n: int = 18) -> list[str]:
 
 
 # ------------------------------------------------------------------ pages
+
+# ------------------------------------------------------------------ book lists (trending, BookTok, NYT)
+
+def list_entries(conn, list_id: str, include_hidden: bool = False) -> list[dict]:
+    return conn.execute("""
+        SELECT work_id, rank, weeks_on_list, added_by, hidden FROM catalog.book_list_entry
+        WHERE list_id = %s AND (%s OR NOT hidden)
+        ORDER BY (added_by = 'user'), rank NULLS LAST, added_at, work_id""", (list_id, include_hidden)).fetchall()
+
+
+def all_lists(conn) -> list[dict]:
+    return conn.execute("""SELECT l.*, (SELECT count(*) FROM catalog.book_list_entry e
+                                         WHERE e.list_id = l.list_id AND NOT e.hidden) AS n
+                           FROM catalog.book_list l ORDER BY position, name""").fetchall()
+
+
+def lists_for_work(conn, work_id: int) -> list[dict]:
+    return conn.execute("""
+        SELECT l.list_id, l.name, l.kind, e.rank, e.weeks_on_list, e.hidden, e.added_by
+        FROM catalog.book_list_entry e JOIN catalog.book_list l USING (list_id)
+        WHERE e.work_id = %s ORDER BY l.position""", (work_id,)).fetchall()
+
+
+def chart_picks(conn, uid: int, k: int = 12) -> list[dict]:
+    """Books on any trending / BookTok / bestseller list, ranked by closeness to the user's taste."""
+    q, seeds = recommend.taste_vector(conn, uid)
+    if q is None:
+        return []
+    rows = conn.execute(f"""
+        WITH cands AS (SELECT DISTINCT work_id FROM catalog.book_list_entry WHERE NOT hidden),
+        excluded AS ({recommend.EXCLUDE_SQL})
+        SELECT e.work_id, 1 - (e.embedding <=> %(q)s::vector) AS sim
+        FROM reco.work_embedding e JOIN cands USING (work_id)
+        WHERE e.model_id = %(m)s AND e.work_id NOT IN (SELECT work_id FROM excluded)
+        ORDER BY e.embedding <=> %(q)s::vector LIMIT %(k)s""",
+                        {"q": recommend.vec(q), "m": recommend.DEFAULT_MODEL, "u": uid, "k": k}).fetchall()
+    picks = [dict(r) for r in rows]
+    recommend._add_reasons(conn, picks, [s["work_id"] for s in seeds if s["weight"] > 0], recommend.DEFAULT_MODEL, uid)
+    return picks
+
+
 # Request bodies live at module level: with `from __future__ import annotations` FastAPI cannot
 # resolve a model defined inside register() and would treat it as a query parameter.
 class Entry(BaseModel):
@@ -303,7 +346,55 @@ def register(app, get_conn, templates):
             WHERE e.work_id = %s AND c.owner_id = %s ORDER BY c.uploaded_at""", (work_id, uid)).fetchall()
         return page(request, "reader/book.html", conn, uid, b=b, tags=tags, similar=similar,
                     series_books=series_books, series_title=in_series[0]["title"] if in_series else None,
-                    copies=copies, nav="book")
+                    copies=copies, nav="book", on_lists=lists_for_work(conn, work_id))
+
+
+    # -------------------------------------------------------------- trending
+    @router.get("/trending", response_class=HTMLResponse)
+    def trending(request: Request, period: str = "weekly", nyt: str | None = None, conn=C):
+        uid = owner_id(conn)
+        if booklists.stale(conn):
+            booklists.refresh_in_background(db.connect)
+        period = period if period in dict(booklists.TRENDING) else "weekly"
+        lists = all_lists(conn)
+        nyt_lists = [l for l in lists if l["kind"] == "bestseller" and l["n"]]
+        nyt_sel = next((l for l in nyt_lists if l["list_id"] == nyt), nyt_lists[0] if nyt_lists else None)
+
+        def entries_books(list_id, n=40):
+            es = list_entries(conn, list_id)[:n]
+            return books(conn, uid, [e["work_id"] for e in es]), {e["work_id"]: e for e in es}
+
+        trend_books, trend_info = entries_books(f"ol_trending_{period}")
+        tok_books, tok_info = entries_books("booktok", 200)
+        hc_books, hc_info = entries_books("hardcover_trending")
+        nyt_books, nyt_info = entries_books(nyt_sel["list_id"], 15) if nyt_sel else ([], {})
+        picks = chart_picks(conn, uid)
+        pick_books = books(conn, uid, [p["work_id"] for p in picks])
+        meta = {l["list_id"]: l for l in lists}
+        return page(request, "reader/trending.html", conn, uid, period=period, periods=booklists.TRENDING,
+                    trend_books=trend_books, trend_info=trend_info, hc_books=hc_books, hc_info=hc_info, tok_books=tok_books, tok_info=tok_info,
+                    nyt_lists=nyt_lists, nyt_sel=nyt_sel, nyt_books=nyt_books, nyt_info=nyt_info,
+                    picks=pick_books, pick_info={p["work_id"]: p for p in picks}, meta=meta,
+                    refreshing=booklists.refreshing(), nyt_enabled=bool(booklists.nyt_key()))
+
+    @router.post("/api/lists/booktok/{work_id}")
+    def api_booktok_add(work_id: int, conn=C):
+        if not conn.execute("SELECT 1 FROM catalog.work WHERE work_id = %s", (work_id,)).fetchone():
+            raise HTTPException(404, "Book not found")
+        conn.execute("""INSERT INTO catalog.book_list (list_id, name, source_id, kind, position)
+                        VALUES ('booktok', 'BookTok favourites', 'curated', 'booktok', 10) ON CONFLICT DO NOTHING""")
+        conn.execute("""INSERT INTO catalog.book_list_entry (list_id, work_id, added_by) VALUES ('booktok', %s, 'user')
+                        ON CONFLICT (list_id, work_id) DO UPDATE SET hidden = false""", (work_id,))
+        conn.commit()
+        return {"ok": True, "on_list": True}
+
+    @router.delete("/api/lists/booktok/{work_id}")
+    def api_booktok_remove(work_id: int, conn=C):
+        # books the user added are deleted; books from the built-in list are hidden so a refresh won't bring them back
+        conn.execute("DELETE FROM catalog.book_list_entry WHERE list_id = 'booktok' AND work_id = %s AND added_by = 'user'", (work_id,))
+        conn.execute("UPDATE catalog.book_list_entry SET hidden = true WHERE list_id = 'booktok' AND work_id = %s", (work_id,))
+        conn.commit()
+        return {"ok": True, "on_list": False}
 
     # -------------------------------------------------------------- api
     @router.post("/api/entry")
